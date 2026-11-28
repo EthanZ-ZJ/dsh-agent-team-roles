@@ -4078,37 +4078,6 @@ window.__ModuleLoader__.load({
         const [drafts, setDrafts] = React.useState(() => ({}))
         const [busy, setBusy] = React.useState('')
         const [feedback, setFeedback] = React.useState({})
-        // TEMP-DIAG: report the pane's computed box once, to locate a clipping ancestor.
-        const rootRef = React.useRef(null)
-        React.useEffect(() => {
-          if (typeof window === 'undefined' || window.__DSH_BOOT__ === undefined) return
-          const element = rootRef.current
-          if (element === null || element === undefined) return
-          const chain = []
-          let node = element
-          for (let depth = 0; depth < 5 && node !== null && node !== undefined; depth++) {
-            const style = window.getComputedStyle(node)
-            chain.push({
-              tag: node.tagName,
-              cls: typeof node.className === 'string' ? node.className.slice(0, 90) : '',
-              overflowY: style.overflowY,
-              height: style.height,
-              flex: style.flex,
-              clientHeight: node.clientHeight,
-              scrollHeight: node.scrollHeight,
-            })
-            node = node.parentElement
-          }
-          try {
-            void fetch('/agent-team-roles/debug-layout', {
-              method: 'POST',
-              headers: { 'content-type': 'text/plain' },
-              body: JSON.stringify({ sessionId, chain, innerHeight: window.innerHeight }),
-            })
-          } catch {
-            // A diagnostic must never break the panel.
-          }
-        }, [])
 
         const active = Array.isArray(questions?.active) ? questions.active : EMPTY_DECISIONS
         const activeKey = active.map((row) => row.callId).join('|')
@@ -4404,7 +4373,7 @@ window.__ModuleLoader__.load({
           ])
         })
 
-        return h('div', { className: 'atr-lp', ref: rootRef }, [
+        return h('div', { className: 'atr-lp' }, [
           h('style', { key: 'style' }, LEAD_PANEL_CSS),
           statusCard,
           h('hr', { key: 'rule', className: 'atr-lp__rule' }),
