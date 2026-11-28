@@ -202,6 +202,9 @@ window.__ModuleLoader__.load({
       leadDecisionCustomText: '你的回答',
       leadDecisionSkip: '跳过此问题',
       leadDecisionSkipped: '不作答（跳过）',
+      leadDecisionSkippedState: '已标记跳过',
+      leadDecisionCustomEditing: '填写中…',
+      leadDecisionChosenPrefix: '已选择：',
       leadDecisionReview: '核对回答',
       leadDecisionIncomplete: '请回答或明确跳过每个问题。',
       leadDecisionConfirm: '确认发送',
@@ -523,6 +526,9 @@ window.__ModuleLoader__.load({
       leadDecisionCustomText: 'Your answer',
       leadDecisionSkip: 'Skip this question',
       leadDecisionSkipped: 'Skipped (no answer)',
+      leadDecisionSkippedState: 'Marked as skipped',
+      leadDecisionCustomEditing: 'Writing…',
+      leadDecisionChosenPrefix: 'Selected: ',
       leadDecisionReview: 'Review answers',
       leadDecisionIncomplete: 'Answer or explicitly skip every question.',
       leadDecisionConfirm: 'Confirm and send',
@@ -3944,6 +3950,7 @@ window.__ModuleLoader__.load({
 .atr-lp-q { display:flex; flex-direction:column; gap:7px; }
 .atr-lp-q__text { margin:0; font-size:13px; line-height:1.6; font-weight:500; }
 .atr-lp-q__hint { font-size:11.5px; line-height:1.45; color:var(--dsw-alias-label-tertiary); }
+.atr-lp-q__state { margin:0; font-size:11.5px; line-height:1.45; color:var(--dsw-alias-state-success-primary); overflow-wrap:anywhere; }
 .atr-lp-opts { display:flex; flex-direction:column; gap:2px; }
 .atr-lp-opt { display:flex; gap:9px; align-items:flex-start; width:100%; box-sizing:border-box; text-align:left; font:inherit; color:inherit; cursor:pointer; border:1px solid transparent; background:transparent; border-radius:9px; padding:8px 9px; transition:background-color 120ms ease, border-color 120ms ease; }
 .atr-lp-opt:hover { background:var(--dsw-alias-interactive-bg-hover); }
@@ -4231,6 +4238,11 @@ window.__ModuleLoader__.load({
               : entry.mode === 'custom'
                 ? (entry.custom === '' ? t('leadDecisionCustom') : entry.custom)
                 : entry.selected.join('、')
+            const stateText = entry.mode === 'skip'
+              ? t('leadDecisionSkippedState')
+              : entry.mode === 'custom'
+                ? (entry.custom.trim() === '' ? t('leadDecisionCustomEditing') : `${t('leadDecisionChosenPrefix')}${entry.custom.trim()}`)
+                : entry.selected.length === 0 ? '' : `${t('leadDecisionChosenPrefix')}${entry.selected.join('、')}`
             if (draft.reviewing) {
               return h('div', { key: question.id, className: 'atr-lp-review__row' }, [
                 h('span', { key: 'q', className: 'atr-lp-review__q' }, question.question),
@@ -4242,6 +4254,9 @@ window.__ModuleLoader__.load({
               question.multiSelect === true
                 ? h('span', { key: 'multi', className: 'atr-lp-q__hint' }, t('leadDecisionMulti'))
                 : null,
+              stateText === ''
+                ? null
+                : h('p', { key: 'state', className: 'atr-lp-q__state' }, stateText),
               options.length === 0 ? null : h('div', { key: 'opts', className: 'atr-lp-opts' }, options.map((option) => {
                 const selected = entry.mode !== 'custom' && entry.selected.includes(option.label)
                 const tradeoff = splitTradeoff(option.description)
@@ -4268,6 +4283,22 @@ window.__ModuleLoader__.load({
                   ]),
                 ])
               })),
+              entry.mode === 'custom'
+                ? h('textarea', {
+                  key: 'custom-text',
+                  value: entry.custom,
+                  placeholder: t('leadDecisionCustomText'),
+                  'aria-label': t('leadDecisionCustomText'),
+                  autoFocus: true,
+                  onChange: (event) => patchDraft(row.callId, row.questions, (next) => {
+                    const current = next.answers[question.id] ?? entry
+                    next.answers[question.id] = { ...current, custom: event.target.value }
+                    return next
+                  }),
+                  className: 'atr-lp-field',
+                  rows: 2,
+                })
+                : null,
               h('div', { key: 'custom', className: 'atr-lp-actions' }, [
                 h('button', {
                   key: 'custom-toggle',
@@ -4284,6 +4315,7 @@ window.__ModuleLoader__.load({
                     return next
                   }),
                   className: `atr-lp-btn${entry.mode === 'custom' ? ' atr-lp-btn--on' : ''}`,
+                  'aria-pressed': entry.mode === 'custom',
                 }, t('leadDecisionCustom')),
                 h('button', {
                   key: 'skip',
@@ -4291,23 +4323,8 @@ window.__ModuleLoader__.load({
                   onClick: () => markSkip(row, question),
                   className: `atr-lp-btn${entry.mode === 'skip' ? ' atr-lp-btn--on' : ''}`,
                   'aria-pressed': entry.mode === 'skip',
-                }, t('leadDecisionSkip')),
+                }, entry.mode === 'skip' ? t('leadDecisionSkippedState') : t('leadDecisionSkip')),
               ]),
-              entry.mode === 'custom'
-                ? h('textarea', {
-                  key: 'custom-text',
-                  value: entry.custom,
-                  placeholder: t('leadDecisionCustomText'),
-                  'aria-label': t('leadDecisionCustomText'),
-                  onChange: (event) => patchDraft(row.callId, row.questions, (next) => {
-                    const current = next.answers[question.id] ?? entry
-                    next.answers[question.id] = { ...current, custom: event.target.value }
-                    return next
-                  }),
-                  className: 'atr-lp-field',
-                  rows: 2,
-                })
-                : null,
             ])
           })
           const ready = completeBatch(row.questions, draft) !== undefined

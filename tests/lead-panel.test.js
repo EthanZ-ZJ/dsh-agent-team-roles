@@ -245,11 +245,44 @@ test('an explicit skip and a custom answer reach the carrier unchanged', async (
   const button = matcher => panel.view.nodes.find(node => node.type === 'button' && matcher.test(textOf(node)))
   await button(/Skip this question/).props.onClick({})
   await panel.view.settle(Body, props)
+  assert.match(panel.view.nodes.map(textOf).join(' '), /Marked as skipped/)
+  const marked = panel.view.nodes.find(node => node.type === 'button' && textOf(node) === 'Marked as skipped')
+  assert.equal(marked.props['aria-pressed'], true)
   await button(/Review answers/).props.onClick({})
   await panel.view.settle(Body, props)
   await button(/Confirm and send/).props.onClick({})
   await panel.view.settle(Body, props)
   assert.deepEqual(JSON.parse(JSON.stringify(answered)), [{ answers: [{ id: 'rollout', selected: [] }] }])
+})
+
+test('the custom answer opens a focused field and previews what will be sent', async () => {
+  const panel = await mount()
+  const Body = panel.bodies[0].component
+  const answered = []
+  const carrier = {
+    kind: 'question',
+    sessionId: 'root',
+    callId: 'call-1',
+    snapshot: () => ({ state: 'open', waitState: 'counting', channel: 'waterfall', closed: false }),
+    answer: async batch => { answered.push(batch) },
+  }
+  const props = bodyProps({ carrier })
+  props.useProjection = (key, selector) => selector(key === 'userQuestions' ? { active: [decisionRow], settled: [] } : { goal: null, agentPreset: 'team-lead', inbox: {} }[key])
+  await panel.view.settle(Body, props)
+  const button = matcher => panel.view.nodes.find(node => node.type === 'button' && matcher.test(textOf(node)))
+  await button(/Write my own answer/).props.onClick({})
+  await panel.view.settle(Body, props)
+  const field = panel.view.nodes.find(node => node.type === 'textarea')
+  assert.ok(field, 'custom field is rendered')
+  assert.equal(field.props.autoFocus, true)
+  field.props.onChange({ target: { value: 'Roll out to the pilot store' } })
+  await panel.view.settle(Body, props)
+  assert.match(panel.view.nodes.map(textOf).join(' '), /Selected: Roll out to the pilot store/)
+  await button(/Review answers/).props.onClick({})
+  await panel.view.settle(Body, props)
+  await button(/Confirm and send/).props.onClick({})
+  await panel.view.settle(Body, props)
+  assert.deepEqual(JSON.parse(JSON.stringify(answered)), [{ answers: [{ id: 'rollout', selected: [], custom: 'Roll out to the pilot store' }] }])
 })
 
 test('a continued question answers through the Remote and reports stale state', async () => {
