@@ -4365,7 +4365,7 @@ window.__ModuleLoader__.load({
           const ready = completeBatch(row.questions, draft) !== undefined
           return h('article', { key: row.callId, className: 'atr-lp-card' }, [
             h('div', { key: 'head', className: 'atr-lp-card__head' }, [
-              h('span', { key: 'dot', className: `atr-lp__dot atr-lp__dot--${late ? 'stale' : 'live'}`, 'aria-hidden': true }),
+              h('span', { key: 'dot', className: `atr-lp__dot atr-lp__dot--${late ? 'idle' : 'live'}`, 'aria-hidden': true }),
               h('span', { key: 'state' }, late ? t('leadDecisionAsyncHead') : t('leadDecisionOpen')),
             ]),
             late && !draft.reviewing ? h('p', { key: 'async', className: 'atr-lp-note' }, t('leadDecisionAsyncHint')) : null,
