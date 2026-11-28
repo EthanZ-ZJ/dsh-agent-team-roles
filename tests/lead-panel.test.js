@@ -326,6 +326,17 @@ test('a continued question answers through the Remote and reports stale state', 
   assert.match(panel.view.nodes.map(textOf).join(' '), /no longer take this answer/)
 })
 
+test('a session with the legacy question mode explains why no cards appear', async () => {
+  const panel = await mount()
+  const Body = panel.bodies[0].component
+  const props = bodyProps()
+  props.useProjection = (key, selector) => selector(key === 'userQuestions'
+    ? { timed: false, questions: { active: [], settled: [] } }
+    : { goal: null, agentPreset: 'team-lead', inbox: {} }[key])
+  await panel.view.settle(Body, props)
+  assert.match(panel.view.nodes.map(textOf).join(' '), /older question mode/)
+})
+
 test('an incomplete batch cannot be reviewed or confirmed', async () => {
   const panel = await mount()
   const Body = panel.bodies[0].component

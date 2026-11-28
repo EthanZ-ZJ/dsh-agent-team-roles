@@ -167,6 +167,8 @@ export function leadWorkflowGuide({ selfBudget = 3, preDispatchBudget = 1 } = {}
     '3. After dispatching, read only what verifies a report: a diff, a test result, a returned file. Do not re-investigate what a member owns.',
     '4. Your answer to the user is a dispatch report — who was given what, current status, and what you need from the user. Do not produce the design, the root-cause analysis, or the implementation plan yourself: the role that owns the work produces it.',
     '',
+    '5. If the user owes you a decision, surface it the way the panel expects: `update_lead_status` first (name the decision in `next`), then `ask_user_question` with 2–4 options. A decision mentioned only in your chat reply never reaches the panel and cannot be answered there. Before replying, confirm the panel shows both the updated status and the decision card.',
+    '',
     'If a question needs judgement, ask the owning role for a one-paragraph conclusion instead of reasoning it out here. If you notice yourself searching for a way to work around this, stop and dispatch.',
   ].join('\n')
 }

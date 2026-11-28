@@ -71,6 +71,8 @@ test('the guidance teaches both panel tools and the tradeoff format', () => {
   assert.match(leadStatusPrompt, /pending: true/)
   assert.match(leadStatusPrompt, /asynchronous/i)
   assert.match(leadStatusPrompt, /timeout: -1/)
+  assert.match(leadStatusPrompt, /never reaches the panel/)
+  assert.match(leadStatusPrompt, /decision card/)
 })
 
 test('the status tool records a bounded plain-text update for the active Lead', async () => {

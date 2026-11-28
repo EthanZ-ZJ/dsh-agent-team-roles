@@ -226,6 +226,7 @@ window.__ModuleLoader__.load({
       leadStatusOnlyLead: '此面板仅用于 Team Lead 会话。',
       leadStatusEmptyHint: 'Lead 会在每轮结束时更新这里。',
       leadDecisionEmptyHint: '需要你拍板时，问题会出现在这里。',
+      leadDecisionLegacy: '这个会话的提问还是旧模式，问题不会出现在面板；请新开一个 Team Lead 会话后再让 Lead 提问。',
       leadStatusGuide: '当前目标、本轮进展与待你决定的事项。',
       leadDecisionChoose: '选择一个选项',
       leadDecisionOpen: '此问题正在等待你在对话中作答。',
@@ -552,6 +553,7 @@ window.__ModuleLoader__.load({
       leadStatusOnlyLead: 'This panel belongs to Team Lead sessions.',
       leadStatusEmptyHint: 'The Lead updates this at the end of each turn.',
       leadDecisionEmptyHint: 'Questions that need your call will appear here.',
+      leadDecisionLegacy: 'This session still uses the older question mode, so decisions cannot appear in the panel. Open a new Team Lead session and ask again.',
       leadStatusGuide: 'Current goal, latest progress, and decisions waiting for you.',
       leadDecisionChoose: 'Choose one option',
       leadDecisionOpen: 'This question is waiting for you in the conversation.',
@@ -4414,6 +4416,9 @@ window.__ModuleLoader__.load({
             active.length === 0
               ? h('p', { key: 'empty', className: 'atr-lp__empty' }, `${t('leadDecisionNone')} ${t('leadDecisionEmptyHint')}`)
               : decisionCards,
+            questions?.timed === false
+              ? h('p', { key: 'legacy', className: 'atr-lp-note' }, t('leadDecisionLegacy'))
+              : null,
           ]),
         ])
       }
