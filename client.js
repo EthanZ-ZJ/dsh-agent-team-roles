@@ -230,6 +230,8 @@ window.__ModuleLoader__.load({
       leadDecisionChoose: '选择一个选项',
       leadDecisionOpen: '此问题正在等待你在对话中作答。',
       leadDecisionLate: '此问题已超时，仍可补充回答。',
+      leadDecisionAsyncHead: '可稍后回答',
+      leadDecisionAsyncHint: 'Lead 已继续工作；你的答复会作为补充消息送达，不需要现在决定。',
       teamTitle: '本群团队', teamMembers: '成员', teamClose: '关闭',
       gatesModel: '闸门',
       gatesTitle: '闸门（本群）',
@@ -554,6 +556,8 @@ window.__ModuleLoader__.load({
       leadDecisionChoose: 'Choose one option',
       leadDecisionOpen: 'This question is waiting for you in the conversation.',
       leadDecisionLate: 'This question timed out and still accepts a follow-up.',
+      leadDecisionAsyncHead: 'Answer anytime',
+      leadDecisionAsyncHint: 'The Lead has moved on; your answer arrives as a follow-up message, so there is no need to decide now.',
       teamTitle: 'This team', teamMembers: 'Members', teamClose: 'Close',
       gatesModel: 'Gates',
       gatesTitle: 'Gates (this Team)',
@@ -4072,6 +4076,37 @@ window.__ModuleLoader__.load({
         const [drafts, setDrafts] = React.useState(() => ({}))
         const [busy, setBusy] = React.useState('')
         const [feedback, setFeedback] = React.useState({})
+        // TEMP-DIAG: report the pane's computed box once, to locate a clipping ancestor.
+        const rootRef = React.useRef(null)
+        React.useEffect(() => {
+          if (typeof window === 'undefined' || window.__DSH_BOOT__ === undefined) return
+          const element = rootRef.current
+          if (element === null || element === undefined) return
+          const chain = []
+          let node = element
+          for (let depth = 0; depth < 5 && node !== null && node !== undefined; depth++) {
+            const style = window.getComputedStyle(node)
+            chain.push({
+              tag: node.tagName,
+              cls: typeof node.className === 'string' ? node.className.slice(0, 90) : '',
+              overflowY: style.overflowY,
+              height: style.height,
+              flex: style.flex,
+              clientHeight: node.clientHeight,
+              scrollHeight: node.scrollHeight,
+            })
+            node = node.parentElement
+          }
+          try {
+            void fetch('/agent-team-roles/debug-layout', {
+              method: 'POST',
+              headers: { 'content-type': 'text/plain' },
+              body: JSON.stringify({ sessionId, chain, innerHeight: window.innerHeight }),
+            })
+          } catch {
+            // A diagnostic must never break the panel.
+          }
+        }, [])
 
         const active = Array.isArray(questions?.active) ? questions.active : EMPTY_DECISIONS
         const activeKey = active.map((row) => row.callId).join('|')
@@ -4331,8 +4366,9 @@ window.__ModuleLoader__.load({
           return h('article', { key: row.callId, className: 'atr-lp-card' }, [
             h('div', { key: 'head', className: 'atr-lp-card__head' }, [
               h('span', { key: 'dot', className: `atr-lp__dot atr-lp__dot--${late ? 'stale' : 'live'}`, 'aria-hidden': true }),
-              h('span', { key: 'state' }, late ? t('leadDecisionLate') : t('leadDecisionOpen')),
+              h('span', { key: 'state' }, late ? t('leadDecisionAsyncHead') : t('leadDecisionOpen')),
             ]),
+            late && !draft.reviewing ? h('p', { key: 'async', className: 'atr-lp-note' }, t('leadDecisionAsyncHint')) : null,
             draft.reviewing
               ? h('div', { key: 'review', className: 'atr-lp-review' }, rows)
               : rows,
@@ -4366,7 +4402,7 @@ window.__ModuleLoader__.load({
           ])
         })
 
-        return h('div', { className: 'atr-lp' }, [
+        return h('div', { className: 'atr-lp', ref: rootRef }, [
           h('style', { key: 'style' }, LEAD_PANEL_CSS),
           statusCard,
           h('hr', { key: 'rule', className: 'atr-lp__rule' }),

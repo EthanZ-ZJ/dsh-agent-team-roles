@@ -300,6 +300,8 @@ test('a continued question answers through the Remote and reports stale state', 
   const props = bodyProps({ carrier: undefined })
   props.useProjection = (key, selector) => selector(key === 'userQuestions' ? { active: [{ ...decisionRow, state: 'continued' }], settled: [] } : { goal: null, agentPreset: 'team-lead', inbox: {} }[key])
   await panel.view.settle(Body, props)
+  assert.match(panel.view.nodes.map(textOf).join(' '), /Answer anytime/)
+  assert.match(panel.view.nodes.map(textOf).join(' '), /no need to decide now/)
   const button = matcher => panel.view.nodes.find(node => node.type === 'button' && matcher.test(textOf(node)))
   await button(/Small group/).props.onClick({})
   await panel.view.settle(Body, props)

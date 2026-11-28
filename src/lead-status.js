@@ -67,6 +67,13 @@ export const leadStatusPrompt = [
   '- A timed-out, skipped, or still-queued question is neither an answer nor permission: do not perform the dependent action, report the blocker, and wait.',
   '- Do not paste a second copy of the options into chat. The panel is where the user answers.',
   '',
+  '**Blocking or asynchronous questions**',
+  '- Ask yourself first: does any of my next work depend on this answer? If yes, ask with the default wait (omit `timeout`) and follow the timeout and skip rules above.',
+  '- If the decision only affects a later stage, an optional branch, or something the user can settle at leisure, ask asynchronously: pass a small `timeout` in the tool arguments (for example `"timeout": 8`) and keep working when it returns `pending: true`. The question stays in the user\'s panel, and a later answer arrives as a follow-up message.',
+  '- `pending: true` means the foreground wait expired, not that the user answered. Never treat it as approval, and never repeat the same question: keep the pending callId, continue independent work, and reconcile when the answer arrives.',
+  '- While a question is pending, say so in `update_lead_status` (`next` can name the pending decision) so the panel shows what you are waiting on and what you are doing meanwhile.',
+  '- Keep at most a few pending questions; fold related decisions into one batch instead of a stream of one-off questions. Before a dependent action, re-check for the answer first.',
+  '',
   'Both tools feed one panel. Stale status next to a chat-only question is a broken interface: status before asking, and status again after the answer changes the plan.',
 ].join('\n')
 
