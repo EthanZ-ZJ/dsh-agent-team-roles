@@ -3927,7 +3927,7 @@ window.__ModuleLoader__.load({
 
     /** Panel styling lives in one scoped block so hover, focus and reduced motion stay out of inline styles. */
     const LEAD_PANEL_CSS = `
-.atr-lp { display:flex; flex-direction:column; gap:18px; padding:16px 16px 24px; font-family:inherit; color:var(--dsw-alias-label-primary); }
+.atr-lp { display:flex; flex-direction:column; gap:18px; padding:16px 16px 24px; font-family:inherit; color:var(--dsw-alias-label-primary); box-sizing:border-box; height:100%; max-height:100%; min-height:0; min-width:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 .atr-lp__status { display:flex; flex-direction:column; gap:11px; }
 .atr-lp__meta { display:flex; align-items:center; gap:7px; min-width:0; font-size:11.5px; line-height:1.4; color:var(--dsw-alias-label-tertiary); font-variant-numeric:tabular-nums; }
 .atr-lp__dot { width:7px; height:7px; border-radius:50%; flex:none; background:var(--dsw-alias-state-idle-primary); }

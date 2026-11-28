@@ -188,6 +188,10 @@ test('the panel shows the current goal and progress', async () => {
   assert.match(text, /Review the rollout options\./)
   assert.match(text, /Updated this turn/)
   assert.match(text, /No decisions are waiting\./)
+  const style = panel.view.nodes.find(node => node.type === 'style')
+  assert.ok(style, 'panel ships its own style block')
+  assert.match(textOf(style), /overflow-y:auto/)
+  assert.match(textOf(style), /height:100%/)
 })
 
 test('a decision keeps its tradeoff and sends the reviewed batch through the native carrier', async () => {
