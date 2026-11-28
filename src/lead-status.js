@@ -3,9 +3,9 @@ import { z } from 'zod'
 export const LEAD_STATUS_TOOL = 'update_lead_status'
 const STATUS_KIND = 'agent-team-lead-status'
 const FIELDS = {
-  goal: { limit: 240, description: 'Current user objective in plain text (max 240 characters).' },
-  summary: { limit: 360, description: 'Latest round: what changed, was verified, or is blocked (max 360 characters).' },
-  next: { limit: 240, description: 'Next action, pending decision, or empty when there is none (max 240 characters).' },
+  goal: { limit: 240, description: 'The outcome the user is pursuing in this session, as one sentence the user would recognize (max 240 characters). Keep it stable across turns.' },
+  summary: { limit: 360, description: 'What the latest round changed, verified, or found blocked, with the evidence you actually have (max 360 characters).' },
+  next: { limit: 240, description: 'The single next action you will take, or the decision waiting for the user; pass an empty string when there is nothing next (max 240 characters).' },
 }
 const REQUIRED_FIELDS = ['goal', 'summary']
 const plainText = (min, max) => z.string().min(min).max(max)
@@ -44,11 +44,30 @@ const viewOf = (state) => ('goal' in state.progress ? state.progress : null)
 const isPosition = (value) => Number.isSafeInteger(value) && value >= 0
 
 export const leadStatusPrompt = [
-  '### Team Lead status and decisions',
-  'In the user’s language, call `update_lead_status` before ending every turn, even if nothing changed. Put the current objective in `goal`, what happened this round in `summary`, and the next action or open blocker in `next`. Keep it factual; a status update is not a user answer.',
-  'Before asking the user about a blocker, first complete an `update_lead_status` call. Use the native `ask_user_question` tool for approvals or decisions instead of asking only in chat. Offer explicit choices, including a way to decline when asking for approval.',
-  'In each option’s `description`, use exactly two separate lines with concrete tradeoffs: `Pro: ...` then `Con: ...` (Chinese: `优点：...` then `代价：...`). Write the tradeoffs in the user’s language.',
-  'A skipped, pending, timed-out, or cancelled question is never permission. Continue only independent work until the user explicitly approves the dependent action.',
+  '### Team Lead status and decision panel',
+  '',
+  'The user watches a right-sidebar panel in this session. It is driven by `update_lead_status` and the native `ask_user_question`; write both for the user, not for yourself.',
+  '',
+  '**`update_lead_status` — every turn, before your final answer**',
+  '- Call it exactly once before ending each turn, and again before you ask the user anything. Call it as soon as the goal or next step changes; never leave the panel showing an older round.',
+  '- `goal`: the outcome the user is pursuing, in one sentence the user would recognize. Keep it stable across turns; do not turn it into a task list or into what you are about to do.',
+  '- `summary`: what this round changed, verified, or found blocked, and the evidence behind it (a report, a diff, a test result). Facts, not intentions.',
+  '- `next`: the single next action, or the decision waiting for the user. Leave it empty when there is nothing next.',
+  '- One line per field, no markdown, no line breaks, in the user\'s language. This text is shown verbatim as your status; it is not a chat message.',
+  '- A status update never substitutes for asking. Do not use `summary` or `next` to ask a question the user has to answer.',
+  '',
+  '**`ask_user_question` — how to ask for a decision**',
+  '- Use it when the decision needs the user\'s authority: an approval, a scope change, an irreversible or costly action, or a choice between real alternatives. Do not ask about things you can settle from the request, the role rules, or the code.',
+  '- Call `update_lead_status` first, so the panel explains why the question matters.',
+  '- One question per call, unless the answers only make sense together.',
+  '- Offer 2–4 concrete options, never a bare "OK?"; put your recommendation first and mark it on the label (for example `先等你的需求再派活（推荐）`).',
+  '- Give every option exactly two description lines: `优点：…` then `代价：…` (English: `Pro: …` then `Con: …`). One concrete sentence each, including the real downside; do not just repeat the label.',
+  '- `question` asks the decision itself; `header` is a short topic label such as `发布范围`.',
+  '- After the tool returns, treat the chosen answer as the user\'s decision and continue. Do not re-ask the same decision in chat.',
+  '- A timed-out, skipped, or still-queued question is neither an answer nor permission: do not perform the dependent action, report the blocker, and wait.',
+  '- Do not paste a second copy of the options into chat. The panel is where the user answers.',
+  '',
+  'Both tools feed one panel. Stale status next to a chat-only question is a broken interface: status before asking, and status again after the answer changes the plan.',
 ].join('\n')
 
 // The executor enforces types and required fields using its supported JSON
@@ -60,7 +79,7 @@ const parameters = Object.fromEntries(Object.entries(FIELDS).map(([name, field])
 export function createLeadStatusTool(canUpdate) {
   return {
     name: LEAD_STATUS_TOOL,
-    description: 'Record the current Team Lead objective, latest progress, and next action for this session.',
+    description: 'Update the goal, latest progress, and next step shown in the user\'s Lead status panel. Call it once before ending every turn and again before asking the user a question.',
     parameters: { type: 'object', properties: parameters, required: REQUIRED_FIELDS, additionalProperties: false },
     output: {
       schema: {

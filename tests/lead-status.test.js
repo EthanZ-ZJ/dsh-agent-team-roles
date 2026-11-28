@@ -4,6 +4,7 @@ import {
   createLeadStatusTool,
   LEAD_STATUS_TOOL,
   leadStatusProjection,
+  leadStatusPrompt,
 } from '../src/lead-status.js'
 
 const lead = { id: 'root-session' }
@@ -55,6 +56,18 @@ function fold(events, inherited = 0) {
   for (const event of events) state = leadStatusProjection.apply(state, event)
   return state
 }
+
+test('the guidance teaches both panel tools and the tradeoff format', () => {
+  assert.match(leadStatusPrompt, /update_lead_status/)
+  assert.match(leadStatusPrompt, /before ending (each|every) turn/)
+  assert.match(leadStatusPrompt, /ask_user_question/)
+  assert.match(leadStatusPrompt, /优点：/)
+  assert.match(leadStatusPrompt, /代价：/)
+  assert.match(leadStatusPrompt, /Pro: /)
+  assert.match(leadStatusPrompt, /Con: /)
+  assert.match(leadStatusPrompt, /timed-out/)
+  assert.match(leadStatusPrompt, /nor permission/)
+})
 
 test('the status tool records a bounded plain-text update for the active Lead', async () => {
   const tool = createLeadStatusTool((caller) => caller === lead)
