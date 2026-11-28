@@ -69,6 +69,7 @@ export const leadStatusPrompt = [
   '',
   '**Blocking or asynchronous questions**',
   '- Ask yourself first: does any of my next work depend on this answer? If yes, ask with the default wait (omit `timeout`) and follow the timeout and skip rules above.',
+  '- Never pass `timeout: -1` unless the user explicitly asks you to wait indefinitely: it blocks the turn with no deadline. Blocking decisions use the default wait; asynchronous ones use a small number.',
   '- If the decision only affects a later stage, an optional branch, or something the user can settle at leisure, ask asynchronously: pass a small `timeout` in the tool arguments (for example `"timeout": 8`) and keep working when it returns `pending: true`. The question stays in the user\'s panel, and a later answer arrives as a follow-up message.',
   '- `pending: true` means the foreground wait expired, not that the user answered. Never treat it as approval, and never repeat the same question: keep the pending callId, continue independent work, and reconcile when the answer arrives.',
   '- While a question is pending, say so in `update_lead_status` (`next` can name the pending decision) so the panel shows what you are waiting on and what you are doing meanwhile.',
