@@ -882,8 +882,7 @@ export function apply(ctx, config) {
         // legacy name fail with the replacement so the Lead cannot silently
         // pick a question path the user cannot answer in the sidebar.
         if (withPanelQuestions) {
-          const canAsk = (caller) => active && panelQuestionsReady && caller === agent && desiredInstallMode(agent) === 'lead'
-          register(scoped.tools.register(createPanelQuestionTool({ ctx }), { when: ({ agent: caller }) => canAsk(caller) }))
+          register(scoped.tools.register(createPanelQuestionTool({ ctx })))
           register(scoped.tools.guard((exec) => {
             if (exec.name !== 'ask_user_question' || !presetMatches()) return undefined
             return 'This session predates timed questions. Call ask_user_question_panel with the same arguments plus a timeout in seconds; that question appears in the user panel.'
@@ -1609,42 +1608,6 @@ export function apply(ctx, config) {
         })
       },
     }), 'agent-team-roles:roster-route')
-    // TEMP-DIAG: inspect ask-tool compatibility per session.
-    scope.effect(() => scope.webServer.register({
-      kind: 'prefix',
-      path: '/agent-team-roles/debug-ask',
-      resource: async (request) => {
-        const wanted = new URL(request.url).searchParams.get('id')
-        const rows = ctx.agents.list().filter((agent) => wanted === null || agent.id === wanted || agent.session?.id === wanted).map((agent) => {
-          let names = []
-          try {
-            const view = ctx.get('tools')?.view?.(agent)
-            names = view?.visible === undefined ? [] : [...view.visible.keys()]
-          } catch {}
-          let panelQuestions = null
-          try { panelQuestions = ctx.get('sessionProjections')?.stateOf?.(agent.session, 'agentTeamPanelQuestions') ?? null } catch (error) { panelQuestions = `ERR ${error.message}` }
-          let native = null
-          try {
-            const view = ctx.get('tools')?.view?.(agent)
-            const entry = view?.visible?.get?.('ask_user_question')
-            const definition = entry?.definition ?? entry
-            native = definition === undefined ? 'missing' : (definition.parameters?.type === 'object' ? Object.keys(definition.parameters.properties ?? {}) : Object.keys(definition.parameters ?? {}))
-          } catch (error) { native = `ERR ${error.message}` }
-          return {
-            agent: agent.id,
-            nativeTimed: nativeAskIsTimed(agent),
-            nativeParameters: native,
-            hasCompatTool: names.includes(PANEL_QUESTION_TOOL),
-            hasNativeAsk: names.includes('ask_user_question'),
-            panelQuestions,
-          }
-        })
-        return new Response(JSON.stringify({ ready: panelQuestionsReady, rows }), {
-          status: 200,
-          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-        })
-      },
-    }), 'agent-team-roles:debug-ask-route')
     scope.effect(() => scope.webServer.register(settingsLogRoute(settingsLog)), 'agent-team-roles:settings-log-route')
     scope.effect(() => scope.webServer.register(settingsLogNoteRoute(settingsLog)), 'agent-team-roles:settings-log-note-route')
     scope.effect(() => scope.webServer.register(memberModelRoute(switchMemberModel)), 'agent-team-roles:member-model-route')
