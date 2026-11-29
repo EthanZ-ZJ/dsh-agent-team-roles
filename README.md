@@ -17,6 +17,7 @@ This is a **companion plugin**: `@deepseek-ai/dsh-experimental-agent-team` keeps
 - **`general` fallback role**: shipped, editable, handles tasks that match no specialized role; it keeps dispatch working after the official ephemeral exit is removed.
 - **Removing the ephemeral exit**: the official `spawn_teammate` is blocked by a tool guard, and the Lead is explicitly told to use role-based `spawn_team_member`.
 - **Team Lead preset**: the plugin ships a `team-lead` Agent preset (a scheduling leader) and exposes an **Agent team roles** entry in the main navigation. Manual member pulling is available only in Team Lead preset sessions.
+- **Scheduled tasks**: the Team Lead can mount DSH's scheduled tasks (`schedule_create`, `schedule_edit`, `schedule_list`, `schedule_view`). Delegated members cannot manage schedules themselves (a DSH restriction), so they report the need to the Lead, which owns creating and editing tasks.
 - **Lead status panel**: a right-sidebar panel for Team Lead sessions shows the current objective, the latest round's progress and next step, and every decision waiting for the user. Options keep their named upside and tradeoff, the user confirms the whole batch in the panel, and the Lead's status is refreshed each turn. It reads Harness's native timed questions, so chat and panel share one answer path.
 
 ## Requirements

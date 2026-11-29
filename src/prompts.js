@@ -105,6 +105,8 @@ export function memberPersona({ frozen, rulesText, target, teamDescription = '',
     'First-turn handshake rule: if the initial user message contains [[TEAM_HANDSHAKE]], reply with exactly READY and nothing else. Do not call tools, analyze, ask questions, or send a report on that turn.',
     '',
     'Work only within this role. Report completed work, files changed, checks run, and remaining risks to the Team Lead.',
+    '',
+    '需要定时或自动化任务（周期检查、定时汇报、到点提醒）时，不要说“我没有这个工具”就放弃：把目的、触发频率（例如每天 9:00）、要执行的指令和期望的目标会话写给 Lead，由 Lead 用 schedule_create 创建；任务触发后你再按收到的指令执行。DSH 原生禁止被委派的子代理直接管理计划任务，所以这是唯一可用路径。',
   )
   return lines.join('\n')
 }
@@ -168,6 +170,7 @@ export function leadWorkflowGuide({ selfBudget = 3, preDispatchBudget = 1 } = {}
     '4. Your answer to the user is a dispatch report — who was given what, current status, and what you need from the user. Do not produce the design, the root-cause analysis, or the implementation plan yourself: the role that owns the work produces it.',
     '',
     '5. If the user owes you a decision, surface it the way the panel expects: `update_lead_status` first (name the decision in `next`), then `ask_user_question` with 2–4 options. A decision mentioned only in your chat reply never reaches the panel and cannot be answered there. Before replying, confirm the panel shows both the updated status and the decision card.',
+    '6. Scheduled and automation tasks are yours: `schedule_create`, `schedule_edit`, `schedule_list`, `schedule_view`. Delegated members cannot manage scheduled tasks themselves (a DSH restriction), so when a member asks for periodic checks or timed follow-ups, confirm the target session, frequency, and instruction, then create it with `schedule_create` and report the task and its next occurrence. Do not create a task the user did not ask for, and check `schedule_list` before adding a duplicate.',
     '',
     'If a question needs judgement, ask the owning role for a one-paragraph conclusion instead of reasoning it out here. If you notice yourself searching for a way to work around this, stop and dispatch.',
   ].join('\n')

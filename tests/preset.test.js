@@ -23,6 +23,7 @@ test('the Team Lead preset has fallback filesystem and shell tools', () => {
   assert.match(preset, /dsh-tool-fs-search/)
   assert.match(preset, /dsh-tool-pwsh/)
   assert.match(preset, /dsh-tool-bash/)
+  assert.match(preset, /dsh-tool-schedule/)
   assert.doesNotMatch(preset, /dsh-tool-(web|subagent|workflow)/)
   assert.doesNotMatch(preset, /dsh-skill-filesystem/)
 })

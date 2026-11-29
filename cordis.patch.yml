@@ -313,6 +313,8 @@
             name: '@deepseek-ai/dsh-tool-todo'
             config:
               allowParallelInProgress: true
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
