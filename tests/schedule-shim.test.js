@@ -58,7 +58,7 @@ test('schedule_list and schedule_view return model-facing task shapes', async ()
   const { byName, agent } = harness()
   const page = await byName.schedule_list.execute({ active: true, limit: 10 }, { agent })
   assert.equal(page.total, 1)
-  assert.deepEqual(page.items[0], { id: 'schedule-1', title: 'Check', status: 'active', rrule: 'RRULE:FREQ=DAILY', nextAt: null, targetKind: 'session', updatedAt: 't' })
+  assert.deepEqual(page.items[0], { id: 'schedule-1', title: 'Check', status: 'active', rrule: 'RRULE:FREQ=DAILY', targetKind: 'session', updatedAt: 't' })
   const missing = await byName.schedule_view.execute({ id: 'missing' }, { agent })
   assert.deepEqual(missing, { id: 'missing', code: 'schedule_not_found' })
 })
@@ -81,6 +81,23 @@ test('schedule_edit builds an update patch or a delete request', async () => {
 
   await byName.schedule_edit.execute({ id: 'schedule-1', action: 'delete' }, { agent })
   assert.deepEqual(calls[1][1], { id: 'schedule-1', action: 'delete' })
+})
+
+test('task views stay lossless JSON even when fields are absent', async () => {
+  const ctx = {
+    get: (name) => (name === 'schedule' ? {
+      async create() {
+        return { id: 's1', title: 'Once', status: 'active', timing: { kind: 'once', at: '2026-11-30T00:00:00.000Z' }, target: {}, updatedAt: 't' }
+      },
+    } : undefined),
+  }
+  const [create] = createScheduleTools({ ctx, agent: { session: { id: 'root', header: {} }, ctx: {} } })
+  const result = await create.execute({ title: 'Once', prompt: 'p', rrule: 'RRULE:FREQ=DAILY', target: 'this_session' }, {})
+  const task = result.task
+  assert.deepEqual(JSON.parse(JSON.stringify(task)), task, 'no undefined or non-JSON values')
+  assert.equal(task.rrule, undefined)
+  assert.equal('nextAt' in task, false)
+  assert.equal('targetKind' in task, false)
 })
 
 test('a service failure comes back as a model-facing error, not a thrown tool', async () => {

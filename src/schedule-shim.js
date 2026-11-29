@@ -22,15 +22,22 @@ function textOutput(value) {
 function taskView(entry) {
   if (entry === null || typeof entry !== 'object') return entry
   const timing = entry.timing
-  return {
+  const view = {
     id: entry.id,
     title: entry.title,
     status: entry.status,
-    rrule: timing?.kind === 'rrule' ? timing.rrule : undefined,
-    nextAt: entry.nextAt ?? entry.nextOccurrenceAt ?? null,
-    targetKind: entry.target?.kind,
-    updatedAt: entry.updatedAt,
   }
+  if (timing !== null && typeof timing === 'object' && timing.kind === 'rrule' && typeof timing.rrule === 'string') {
+    view.rrule = timing.rrule
+  }
+  const next = entry.nextAt ?? entry.nextOccurrenceAt
+  if (typeof next === 'string') view.nextAt = next
+  else if (next instanceof Date) view.nextAt = next.toISOString()
+  if (entry.target !== null && typeof entry.target === 'object' && typeof entry.target.kind === 'string') {
+    view.targetKind = entry.target.kind
+  }
+  if (typeof entry.updatedAt === 'string') view.updatedAt = entry.updatedAt
+  return view
 }
 
 /**
