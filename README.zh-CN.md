@@ -18,7 +18,7 @@
 - **移除临时出口**：官方 `spawn_teammate` 被工具守卫（tool guard）拦截，Lead 被明确要求使用带角色的 `spawn_team_member`。
 - **Team Lead 预设**：插件自带一个 `team-lead` Agent 预设（调度型 Leader），并在左侧主导航提供 **Agent 团队角色** 入口。手动拉取成员只在 Team Lead 预设的会话中开放。
 - **自动化任务**：Team Lead 可以挂载并使用 DSH 的定时任务（`schedule_create`、`schedule_edit`、`schedule_list`、`schedule_view`）。被委派的成员不能自己管理计划任务（DSH 原生限制），需要定时/自动化时把目的、频率和指令报给 Lead，由 Lead 创建和维护。
-- **Lead 状态面板**：Team Lead 会话右侧栏展示当前目标、本轮进展、下一步和所有等你决定的事项。选项保留各自的优点与代价，整批核对后确认；Lead 每轮刷新状态。面板读取 Harness 原生定时提问，对话与面板共用同一条回答路径。
+- **Lead 状态面板**：Team Lead 会话右侧栏展示当前目标、本轮进展、下一步、所有等你决定的事项，以及团队正在等待的外部依赖（CI、供应商、其他团队等，只读、不需要你操作）。选项保留各自的优点与代价，整批核对后确认；Lead 每轮刷新状态。面板读取 Harness 原生定时提问，对话与面板共用同一条回答路径。
 
 ## 环境要求
 

@@ -117,6 +117,39 @@ test('a committed update becomes the session view for the current turn', () => {
   assert.equal(view(ended).goal, 'Ship it')
 })
 
+test('external dependencies are bounded single-line strings', async () => {
+  const tool = createLeadStatusTool((caller) => caller === lead)
+  const value = await tool.execute({
+    goal: 'Ship',
+    summary: 'Wiring done.',
+    next: 'Ask about rollout.',
+    waitingOn: ['CI: pipeline run (blocks release)', 'Vendor: certificate (blocks HTTPS)'],
+  }, { agent: lead })
+  assert.deepEqual(value.waitingOn, ['CI: pipeline run (blocks release)', 'Vendor: certificate (blocks HTTPS)'])
+  await assert.rejects(tool.execute({ goal: 'x', summary: 'y', waitingOn: ['a\nb'] }, { agent: lead }))
+  await assert.rejects(tool.execute({ goal: 'x', summary: 'y', waitingOn: ['1', '2', '3', '4', '5', '6'] }, { agent: lead }))
+})
+
+test('a committed status view carries waitingOn for the panel', () => {
+  const args = { goal: 'Ship it', summary: 'Wired the panel.', next: 'Review.', waitingOn: ['CI: pipeline (release blocked)'] }
+  const state = fold([
+    turnStart(1, 1),
+    statusCall(2, 1, 1, 'call-1', args),
+    statusResult(3, 2, 1, 1, 'call-1', { kind: 'agent-team-lead-status', ...args }),
+  ])
+  assert.deepEqual(view(state).waitingOn, ['CI: pipeline (release blocked)'])
+})
+
+test('an older committed result without waitingOn still parses', () => {
+  const args = { goal: 'Ship it', summary: 'Wired the panel.', next: '' }
+  const state = fold([
+    turnStart(1, 1),
+    statusCall(2, 1, 1, 'call-1', args),
+    statusResult(3, 2, 1, 1, 'call-1', { kind: 'agent-team-lead-status', ...args }),
+  ])
+  assert.deepEqual(view(state).waitingOn, [])
+})
+
 test('a fabricated or mismatched result never becomes the view', () => {
   const args = { goal: 'Ship it', summary: 'Wired the panel.', next: '' }
   const forged = fold([

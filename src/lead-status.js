@@ -5,21 +5,25 @@ const STATUS_KIND = 'agent-team-lead-status'
 const FIELDS = {
   goal: { limit: 240, description: 'The outcome the user is pursuing in this session, as one sentence the user would recognize (max 240 characters). Keep it stable across turns.' },
   summary: { limit: 360, description: 'What the latest round changed, verified, or found blocked, with the evidence you actually have (max 360 characters).' },
-  next: { limit: 240, description: 'The single next action you will take, or the decision waiting for the user; pass an empty string when there is nothing next (max 240 characters).' },
+  next: { limit: 240, description: 'The single next action YOU will take. Leave empty when nothing is next; never use it as the only record of something the user must decide (max 240 characters).' },
 }
+const WAITING = { limit: 5, textLimit: 140 }
 const REQUIRED_FIELDS = ['goal', 'summary']
 const plainText = (min, max) => z.string().min(min).max(max)
   .regex(/^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]*$/u, 'Use one line of plain text.')
   .refine((text) => text === text.trim(), 'Use trimmed text.')
+const waitingText = plainText(1, WAITING.textLimit)
 const statusFields = z.strictObject({
   goal: plainText(1, FIELDS.goal.limit),
   summary: plainText(1, FIELDS.summary.limit),
   next: plainText(0, FIELDS.next.limit),
+  waitingOn: z.array(waitingText).max(WAITING.limit).optional(),
 })
 const argsSchema = z.strictObject({
   goal: z.string().max(FIELDS.goal.limit).trim().pipe(statusFields.shape.goal),
   summary: z.string().max(FIELDS.summary.limit).trim().pipe(statusFields.shape.summary),
   next: z.string().max(FIELDS.next.limit).trim().pipe(statusFields.shape.next).default(''),
+  waitingOn: z.array(z.string().max(WAITING.textLimit).trim().pipe(waitingText)).max(WAITING.limit).default([]),
 })
 const resultSchema = statusFields.extend({ kind: z.literal(STATUS_KIND) })
 const position = z.number().int().nonnegative()
@@ -61,8 +65,15 @@ export const leadStatusPrompt = [
   '- One line per field, no markdown, no line breaks, in the user\'s language. This text is shown verbatim as your status; it is not a chat message.',
   '- A status update never substitutes for asking. Do not use `summary` or `next` to ask a question the user has to answer.',
   '',
+  '**`waitingOn` — what the team is waiting on (read-only for the user)**',
+  '- Use it only for dependencies the user does not need to act on right now: a CI run, a third party, another team, an approval outside this session, a release window. One line each, formatted "who: what (impact)", at most 5; omit it or pass an empty array when nothing is pending.',
+  '- Never put a user decision, approval, or information request in `waitingOn`: the panel shows it where the user cannot answer it. Those go through `ask_user_question` — with options for a decision, without options for a missing asset, account, screenshot, or a manual step outside the panel.',
+  '- The panel has two separate sections: "Needs you" (answerable questions only) and "Waiting on" (read-only dependencies). One item must not appear in both; `next` is only your own next action.',
+  '- Before replying, split the three: anything only the user can do becomes a question card; anything outside the team\'s control becomes a dependency line; everything else is your own `next`.',
+  '',
   '**`ask_user_question` — how to ask for a decision**',
   '- Use it when the decision needs the user\'s authority: an approval, a scope change, an irreversible or costly action, or a choice between real alternatives. Do not ask about things you can settle from the request, the role rules, or the code.',
+  '- The same tool also carries a user action that is not a choice (provide a file, a credential pointer, a screenshot, or click an external button): ask one question without options so the typed answer comes back through the panel. Never leave it only in chat.',
   '- Never ask a decision in chat text only, and never end a turn with "tell me which you prefer" without the tool: that answer has nowhere to go in the panel.',
   '- Call `update_lead_status` first, so the panel explains why the question matters.',
   '- One question per call, unless the answers only make sense together.',
@@ -86,14 +97,21 @@ export const leadStatusPrompt = [
 
 // The executor enforces types and required fields using its supported JSON
 // Schema subset. Text lengths, trimming and single-line validation use Zod.
-const parameters = Object.fromEntries(Object.entries(FIELDS).map(([name, field]) =>
-  [name, { type: 'string', description: field.description }]))
+const parameters = {
+  ...Object.fromEntries(Object.entries(FIELDS).map(([name, field]) =>
+    [name, { type: 'string', description: field.description }])),
+  waitingOn: {
+    type: 'array',
+    description: 'External dependencies the team is waiting on and the user does not need to act on right now (CI pipeline, vendor, another team, release window): one line each, formatted "who: what (impact)", at most 5. Never put user decisions here; those go through ask_user_question.',
+    items: { type: 'string' },
+  },
+}
 
 /** The tool only renders a status. The native executor alone commits the result. */
 export function createLeadStatusTool(canUpdate) {
   return {
     name: LEAD_STATUS_TOOL,
-    description: 'Update the goal, latest progress, and next step shown in the user\'s Lead status panel. Call it once before ending every turn and again before asking the user a question.',
+    description: 'Update the goal, latest progress, next step and external dependencies shown in the user\'s Lead status panel. Call it once before ending every turn and again before asking the user a question.',
     parameters: { type: 'object', properties: parameters, required: REQUIRED_FIELDS, additionalProperties: false },
     output: {
       schema: {

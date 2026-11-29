@@ -194,6 +194,10 @@ window.__ModuleLoader__.load({
       leadStatusNext: '下一步',
       leadDecisionTitle: '待决定事项',
       leadDecisionNone: '目前没有待决定事项。',
+      leadNeedsTitle: '需要你',
+      leadNeedsEmpty: '现在不需要你做什么。',
+      leadWaitingTitle: '团队在等',
+      leadWaitingHint: '外部依赖，不需要你操作',
       leadDecisionCount: '{count} 项待决定',
       leadDecisionMulti: '可选择多项。',
       leadDecisionPro: '优点：',
@@ -521,6 +525,10 @@ window.__ModuleLoader__.load({
       leadStatusNext: 'Next step',
       leadDecisionTitle: 'Pending decisions',
       leadDecisionNone: 'No decisions are waiting.',
+      leadNeedsTitle: 'Needs you',
+      leadNeedsEmpty: 'Nothing needs you right now.',
+      leadWaitingTitle: 'Waiting on',
+      leadWaitingHint: 'External, no action from you',
       leadDecisionCount: '{count} awaiting a decision',
       leadDecisionMulti: 'You can choose more than one.',
       leadDecisionPro: 'Pro:',
@@ -3951,6 +3959,9 @@ window.__ModuleLoader__.load({
 .atr-lp__sectionhead { display:flex; align-items:baseline; gap:8px; }
 .atr-lp__count { font-size:11.5px; line-height:1.4; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
 .atr-lp__empty { margin:0; font-size:12px; line-height:1.6; color:var(--dsw-alias-label-tertiary); }
+.atr-lp__deps { display:flex; flex-direction:column; gap:6px; }
+.atr-lp-dep { display:flex; gap:8px; margin:0; font-size:12px; line-height:1.5; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
+.atr-lp-dep::before { content:""; width:4px; height:4px; margin-top:8px; border-radius:50%; flex:none; background:var(--dsw-alias-state-idle-primary); }
 .atr-lp-card { display:flex; flex-direction:column; gap:13px; padding:13px; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-1); }
 .atr-lp-card__head { display:flex; align-items:center; gap:7px; font-size:11.5px; line-height:1.4; color:var(--dsw-alias-label-tertiary); }
 .atr-lp-q { display:flex; flex-direction:column; gap:7px; }
@@ -4373,21 +4384,33 @@ window.__ModuleLoader__.load({
           ])
         })
 
+        const waitingOn = Array.isArray(status?.waitingOn)
+          ? status.waitingOn.filter((line) => typeof line === 'string' && line.trim() !== '')
+          : []
+
         return h('div', { className: 'atr-lp' }, [
           h('style', { key: 'style' }, LEAD_PANEL_CSS),
           statusCard,
           h('hr', { key: 'rule', className: 'atr-lp__rule' }),
-          h('section', { key: 'decisions', className: 'atr-lp__section' }, [
+          h('section', { key: 'needs', className: 'atr-lp__section' }, [
             h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
-              h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('leadDecisionTitle')),
+              h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('leadNeedsTitle')),
               active.length === 0 ? null : h('span', { key: 'count', className: 'atr-lp__count' }, String(active.length)),
             ]),
             active.length === 0
-              ? h('p', { key: 'empty', className: 'atr-lp__empty' }, `${t('leadDecisionNone')} ${t('leadDecisionEmptyHint')}`)
+              ? h('p', { key: 'empty', className: 'atr-lp__empty' }, t('leadNeedsEmpty'))
               : decisionCards,
             questions?.timed === false
               ? h('p', { key: 'legacy', className: 'atr-lp-note' }, t('leadDecisionLegacy'))
               : null,
+          ]),
+          waitingOn.length === 0 ? null : h('section', { key: 'waiting', className: 'atr-lp__section' }, [
+            h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
+              h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('leadWaitingTitle')),
+              h('span', { key: 'hint', className: 'atr-lp__count' }, t('leadWaitingHint')),
+            ]),
+            h('div', { key: 'deps', className: 'atr-lp__deps' }, waitingOn.map((line, index) =>
+              h('p', { key: `${index}:${line}`, className: 'atr-lp-dep' }, line))),
           ]),
         ])
       }

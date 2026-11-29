@@ -187,7 +187,7 @@ test('the panel shows the current goal and progress', async () => {
   assert.match(text, /Wired the panel and its tests\./)
   assert.match(text, /Review the rollout options\./)
   assert.match(text, /Updated this turn/)
-  assert.match(text, /No decisions are waiting\./)
+  assert.match(text, /Nothing needs you right now\./)
   const style = panel.view.nodes.find(node => node.type === 'style')
   assert.ok(style, 'panel ships its own style block')
   assert.match(textOf(style), /overflow-y:auto/)
@@ -324,6 +324,22 @@ test('a continued question answers through the Remote and reports stale state', 
   await panel.view.settle(Body, props)
   assert.equal(calls.length, 2)
   assert.match(panel.view.nodes.map(textOf).join(' '), /no longer take this answer/)
+})
+
+test('the waiting-on section lists external dependencies without an answer path', async () => {
+  const panel = await mount()
+  const Body = panel.bodies[0].component
+  const props = bodyProps()
+  props.useProjection = (key, selector) => selector(key === 'agentTeamLeadStatus'
+    ? { ...statusView, waitingOn: ['CI: production pipeline run (blocks release)', '第三方证书签发（阻断 HTTPS 上线）'] }
+    : { goal: null, agentPreset: 'team-lead', userQuestions: { timed: true, questions: { active: [], settled: [] } }, inbox: {} }[key])
+  await panel.view.settle(Body, props)
+  const text = panel.view.nodes.map(textOf).join(' ')
+  assert.match(text, /Waiting on/)
+  assert.match(text, /External, no action from you/)
+  assert.match(text, /production pipeline run/)
+  assert.match(text, /第三方证书签发/)
+  assert.equal(panel.view.nodes.some(node => node.type === 'button' && /pipeline/.test(textOf(node))), false)
 })
 
 test('a session with the legacy question mode explains why no cards appear', async () => {
