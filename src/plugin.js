@@ -25,6 +25,7 @@ import { leadDelegateReason, leadToolPolicy } from './lead-policy.js'
 import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatusPrompt, leadStatusReminder } from './lead-status.js'
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './reality-check.js'
+import { asksUserInChat, chatQuestionNudge, lastAssistantText, newestCompletedTurn } from './chat-questions.js'
 import { asksWithTimeout, createPanelQuestionTool, panelAnswerMessage, PANEL_QUESTION_TOOL, panelQuestionProjection, parsePanelAnswer } from './panel-questions.js'
 import {
   SELF_SERVICE_TOOLS,
@@ -1047,6 +1048,8 @@ export function apply(ctx, config) {
   void snapshots.ready.then(() => {
     ready = true
     reconcileLiveAgents()
+    // A Lead may already be idle with a chat question from before this load.
+    void Promise.resolve().then(scanChatQuestionNudges)
   })
 
   // recompose emits tools/change after rebinding a live scope; unlike select,
@@ -1061,6 +1064,55 @@ export function apply(ctx, config) {
   // stopped teammate gets one host wake-up per distinct mismatch, not a sweep
   // every interval. The pre-step hook also corrects any later turn cheaply.
   const wakeLedger = new WakeLedger()
+  const nudgedTurns = new Set()
+
+  /** Ask a Lead that asked in chat to re-ask through the question tool. */
+  function nudgeChatQuestion(agent) {
+    try {
+      if (agent?.status !== 'idle') return
+      if (!isTeamLeadPreset(agent, ctx) || desiredInstallMode(agent) !== 'lead') return
+      let active = []
+      try {
+        active = ctx.get('sessionProjections')?.stateOf?.(agent.session, 'agentTeamPanelQuestions')?.questions?.active ?? []
+      } catch {
+        active = []
+      }
+      if (Array.isArray(active) && active.length > 0) return
+      const events = agent.session.snapshotEvents(0).slice(-400)
+      const text = lastAssistantText(events)
+      if (!asksUserInChat(text)) return
+      const turn = newestCompletedTurn(events)
+      if (turn === null) return
+      const key = `${agent.id}:${turn}`
+      if (nudgedTurns.has(key)) return
+      nudgedTurns.add(key)
+      if (nudgedTurns.size > 500) nudgedTurns.clear()
+      agent.followup({
+        id: randomUUID(),
+        role: 'user',
+        content: [{ type: 'text', text: chatQuestionNudge(text) }],
+        source: { kind: 'agent-team-panel-nudge' },
+      })
+    } catch (error) {
+      ctx.logger?.warn(`[agent-team-roles] chat question nudge failed for ${agent?.id}: ${error.message}`)
+    }
+  }
+
+  function scanChatQuestionNudges() {
+    if (!ready || stopped) return
+    for (const agent of ctx.agents.list()) {
+      try {
+        nudgeChatQuestion(agent)
+      } catch {
+        // A disposed agent is not worth reporting.
+      }
+    }
+  }
+
+  ctx.effect(() => ctx.on('agent/status', ({ agent, status }) => {
+    if (status === 'idle') nudgeChatQuestion(agent)
+  }), 'agent-team-roles:chat-question-nudge')
+
   const sweepRealityChecks = () => {
     if (!ready || stopped) return
     for (const agent of ctx.agents.list()) {
