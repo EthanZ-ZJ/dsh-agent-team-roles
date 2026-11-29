@@ -4097,6 +4097,7 @@ window.__ModuleLoader__.load({
         const status = projection('agentTeamLeadStatus', (value) => value)
         const preset = projection('agentPreset', (value) => value)
         const questions = projection('userQuestions', (value) => value)
+        const panelQuestions = projection('agentTeamPanelQuestions', (value) => value)
         const inbox = projection('inbox', (value) => value)
         const sessionGoal = projection('goal', (value) => value)
         const running = typeof useSessions === 'function'
@@ -4145,7 +4146,12 @@ window.__ModuleLoader__.load({
           return typeof member.status === 'string' ? member.status : 'unknown'
         }
 
-        const active = Array.isArray(questions?.active) ? questions.active : EMPTY_DECISIONS
+        const nativeActive = Array.isArray(questions?.active) ? questions.active : EMPTY_DECISIONS
+        const compatActive = Array.isArray(panelQuestions?.active) ? panelQuestions.active : EMPTY_DECISIONS
+        const active = [
+          ...nativeActive,
+          ...compatActive.filter((row) => !nativeActive.some((native) => native.callId === row.callId)),
+        ]
         const activeKey = active.map((row) => row.callId).join('|')
         React.useEffect(() => {
           if (activeKey === '') return
@@ -4475,7 +4481,7 @@ window.__ModuleLoader__.load({
             active.length === 0
               ? h('p', { key: 'empty', className: 'atr-lp__empty' }, t('leadNeedsEmpty'))
               : decisionCards,
-            questions?.timed === false
+            questions?.timed === false && compatActive.length === 0
               ? h('p', { key: 'legacy', className: 'atr-lp-note' }, t('leadDecisionLegacy'))
               : null,
           ]),

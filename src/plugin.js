@@ -25,6 +25,7 @@ import { leadDelegateReason, leadToolPolicy } from './lead-policy.js'
 import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatusPrompt, leadStatusReminder } from './lead-status.js'
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './reality-check.js'
+import { asksWithTimeout, createPanelQuestionTool, PANEL_QUESTION_TOOL, panelQuestionProjection } from './panel-questions.js'
 import {
   SELF_SERVICE_TOOLS,
   createLeadWorkflowCounter,
@@ -729,6 +730,20 @@ export function apply(ctx, config) {
   let stopped = false
   let reconciling = false
   let leadStatusReady = false
+  let panelQuestionsReady = false
+
+  /** Whether the session's own ask_user_question is the timed schema. */
+  function nativeAskIsTimed(agent) {
+    try {
+      const view = ctx.get('tools')?.view?.(agent)
+      const entry = view?.visible?.get?.('ask_user_question')
+      const definition = entry?.definition ?? entry
+      if (definition === undefined) return true
+      return asksWithTimeout(definition)
+    } catch {
+      return true
+    }
+  }
 
   /**
    * The install mode one Agent must have right now.
@@ -768,7 +783,9 @@ export function apply(ctx, config) {
     const desired = desiredInstallMode(agent)
     const current = installed.get(agent)
     const withLeadStatus = desired === 'lead' && leadStatusReady
-    if (current?.mode === desired && current.withLeadStatus === withLeadStatus) return
+    const withPanelQuestions = desired === 'lead' && panelQuestionsReady && !nativeAskIsTimed(agent)
+    if (current?.mode === desired && current.withLeadStatus === withLeadStatus
+      && current.withPanelQuestions === withPanelQuestions) return
     if (current !== undefined) {
       installed.delete(agent)
       try {
@@ -827,6 +844,7 @@ export function apply(ctx, config) {
     const definitions = desired === 'lead' ? tools.lead : [...tools.member, ...tools.codexMember]
     const teamToolNames = new Set(definitions.map((definition) => definition.name))
     if (withLeadStatus) teamToolNames.add(LEAD_STATUS_TOOL)
+    if (withPanelQuestions) teamToolNames.add(PANEL_QUESTION_TOOL)
     register(scoped.tools.guard((exec) => {
       if (presetMatches() || !teamToolNames.has(exec.name)) return undefined
       return 'Team tools are available only in a Team Lead preset session.'
@@ -857,6 +875,18 @@ export function apply(ctx, config) {
               if (reality !== '') text = `${text}\n\n**${reality}**`
               return text
             },
+          }))
+        }
+        // Old sessions keep the blocking legacy ask tool, whose calls never
+        // reach the panel projection. Register the compatible tool and make the
+        // legacy name fail with the replacement so the Lead cannot silently
+        // pick a question path the user cannot answer in the sidebar.
+        if (withPanelQuestions) {
+          const canAsk = (caller) => active && panelQuestionsReady && caller === agent && desiredInstallMode(agent) === 'lead'
+          register(scoped.tools.register(createPanelQuestionTool({ ctx }), { when: ({ agent: caller }) => canAsk(caller) }))
+          register(scoped.tools.guard((exec) => {
+            if (exec.name !== 'ask_user_question' || !presetMatches()) return undefined
+            return 'This session predates timed questions. Call ask_user_question_panel with the same arguments plus a timeout in seconds; that question appears in the user panel.'
           }))
         }
         // Older Team Lead sessions keep their frozen preset composition. When it
@@ -914,6 +944,7 @@ export function apply(ctx, config) {
     installed.set(agent, {
       mode: desired,
       withLeadStatus,
+      withPanelQuestions,
       dispose: () => {
         if (typeof release === 'function') release()
         dispose()
@@ -973,25 +1004,39 @@ export function apply(ctx, config) {
   ctx.inject(['sessionProjections'], (scope) => {
     scope.effect(() => {
       let disposed = false
-      let handle
+      let statusHandle
+      let questionHandle
       const registration = Promise.resolve()
         .then(() => scope.sessionProjections.register(leadStatusProjection))
         .then((registered) => {
-          handle = registered
-          if (disposed) return
+          statusHandle = registered
+          if (disposed) return undefined
           leadStatusReady = true
+          reconcileLiveAgents()
+          return scope.sessionProjections.register(panelQuestionProjection)
+        })
+        .then((registered) => {
+          if (registered === undefined || disposed) return
+          questionHandle = registered
+          panelQuestionsReady = true
           reconcileLiveAgents()
         })
         .catch((error) => {
-          ctx.logger?.warn(`[agent-team-roles] cannot register the Lead status projection: ${error.message}`)
+          ctx.logger?.warn(`[agent-team-roles] cannot register a Lead projection: ${error.message}`)
         })
       return async () => {
         disposed = true
         const wasReady = leadStatusReady
         leadStatusReady = false
+        panelQuestionsReady = false
         await registration
         try {
-          await handle?.dispose()
+          await statusHandle?.dispose()
+        } catch {
+          // The registry may already be unwinding with the plugin scope.
+        }
+        try {
+          await questionHandle?.dispose()
         } catch {
           // The registry may already be unwinding with the plugin scope.
         }
@@ -1564,6 +1609,42 @@ export function apply(ctx, config) {
         })
       },
     }), 'agent-team-roles:roster-route')
+    // TEMP-DIAG: inspect ask-tool compatibility per session.
+    scope.effect(() => scope.webServer.register({
+      kind: 'prefix',
+      path: '/agent-team-roles/debug-ask',
+      resource: async (request) => {
+        const wanted = new URL(request.url).searchParams.get('id')
+        const rows = ctx.agents.list().filter((agent) => wanted === null || agent.id === wanted || agent.session?.id === wanted).map((agent) => {
+          let names = []
+          try {
+            const view = ctx.get('tools')?.view?.(agent)
+            names = view?.visible === undefined ? [] : [...view.visible.keys()]
+          } catch {}
+          let panelQuestions = null
+          try { panelQuestions = ctx.get('sessionProjections')?.stateOf?.(agent.session, 'agentTeamPanelQuestions') ?? null } catch (error) { panelQuestions = `ERR ${error.message}` }
+          let native = null
+          try {
+            const view = ctx.get('tools')?.view?.(agent)
+            const entry = view?.visible?.get?.('ask_user_question')
+            const definition = entry?.definition ?? entry
+            native = definition === undefined ? 'missing' : (definition.parameters?.type === 'object' ? Object.keys(definition.parameters.properties ?? {}) : Object.keys(definition.parameters ?? {}))
+          } catch (error) { native = `ERR ${error.message}` }
+          return {
+            agent: agent.id,
+            nativeTimed: nativeAskIsTimed(agent),
+            nativeParameters: native,
+            hasCompatTool: names.includes(PANEL_QUESTION_TOOL),
+            hasNativeAsk: names.includes('ask_user_question'),
+            panelQuestions,
+          }
+        })
+        return new Response(JSON.stringify({ ready: panelQuestionsReady, rows }), {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        })
+      },
+    }), 'agent-team-roles:debug-ask-route')
     scope.effect(() => scope.webServer.register(settingsLogRoute(settingsLog)), 'agent-team-roles:settings-log-route')
     scope.effect(() => scope.webServer.register(settingsLogNoteRoute(settingsLog)), 'agent-team-roles:settings-log-note-route')
     scope.effect(() => scope.webServer.register(memberModelRoute(switchMemberModel)), 'agent-team-roles:member-model-route')

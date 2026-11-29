@@ -406,6 +406,25 @@ test('the waiting-on section lists external dependencies without an answer path'
   assert.equal(panel.view.nodes.some(node => node.type === 'button' && /pipeline/.test(textOf(node))), false)
 })
 
+test('a compatibility question renders even though the session uses the legacy mode', async () => {
+  const panel = await mount()
+  const Body = panel.bodies[0].component
+  const props = bodyProps()
+  props.useProjection = (key, selector) => selector({
+    agentTeamLeadStatus: { ...statusView, waitingOnAgents: [] },
+    agentPreset: 'team-lead',
+    userQuestions: { timed: false, questions: { active: [], settled: [] } },
+    agentTeamPanelQuestions: { active: [decisionRow], settled: [] },
+    inbox: {},
+    goal: null,
+  }[key])
+  await panel.view.settle(Body, props)
+  const text = panel.view.nodes.map(textOf).join(' ')
+  assert.match(text, /How should we roll this out\?/)
+  assert.match(text, /All users/)
+  assert.doesNotMatch(text, /older question mode/)
+})
+
 test('a session with the legacy question mode explains why no cards appear', async () => {
   const panel = await mount()
   const Body = panel.bodies[0].component

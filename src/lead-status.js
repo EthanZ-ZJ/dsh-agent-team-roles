@@ -104,6 +104,7 @@ export const leadStatusPrompt = [
   '- Use it when the decision needs the user\'s authority: an approval, a scope change, an irreversible or costly action, or a choice between real alternatives. Do not ask about things you can settle from the request, the role rules, or the code.',
   '- The same tool also carries a user action that is not a choice (provide a file, a credential pointer, a screenshot, or click an external button): ask one question without options so the typed answer comes back through the panel. Never leave it only in chat.',
   '- Never ask a decision in chat text only, and never end a turn with "tell me which you prefer" without the tool: that answer has nowhere to go in the panel.',
+  '- If this session predates timed questions and the call is refused with a pointer to `ask_user_question_panel`, use `ask_user_question_panel` with the same arguments plus a `timeout` in seconds. That is the only question path whose answer is recorded in the panel here.',
   '- Call `update_lead_status` first, so the panel explains why the question matters.',
   '- One question per call, unless the answers only make sense together.',
   '- Offer 2–4 concrete options, never a bare "OK?"; put your recommendation first and mark it on the label (for example `先等你的需求再派活（推荐）`).',
