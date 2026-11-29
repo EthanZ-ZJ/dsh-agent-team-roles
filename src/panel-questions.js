@@ -287,3 +287,71 @@ export function asksWithTimeout(definition) {
     : parameters
   return Object.prototype.hasOwnProperty.call(properties, TIMED_WAIT_PARAMETER)
 }
+
+const MAX_ANSWERS = 20
+const MAX_SELECTED = 20
+const MAX_CUSTOM = 5000
+const MAX_CALL_ID = 200
+const MAX_SESSION_ID = 200
+
+/**
+ * Validate one late-answer request from the sidebar.
+ *
+ * @param body - parsed JSON body.
+ * @returns `{ rootId, callId, answers }`, or `{ error }` for a 400 response.
+ */
+export function parsePanelAnswer(body) {
+  if (body === null || typeof body !== 'object') return { error: 'expected a JSON object' }
+  const { rootId, callId, answers } = body
+  if (typeof rootId !== 'string' || rootId === '' || rootId.length > MAX_SESSION_ID) return { error: 'rootId is required' }
+  if (typeof callId !== 'string' || callId === '' || callId.length > MAX_CALL_ID) return { error: 'callId is required' }
+  if (!Array.isArray(answers) || answers.length === 0 || answers.length > MAX_ANSWERS) return { error: 'answers must be a non-empty array' }
+  const normalized = []
+  for (const answer of answers) {
+    if (answer === null || typeof answer !== 'object') return { error: 'each answer must be an object' }
+    if (typeof answer.id !== 'string' || answer.id === '') return { error: 'each answer needs an id' }
+    if (!Array.isArray(answer.selected) || answer.selected.length > MAX_SELECTED) return { error: 'each answer needs a selected array' }
+    const selected = []
+    for (const label of answer.selected) {
+      if (typeof label !== 'string') return { error: 'selected labels must be strings' }
+      selected.push(label)
+    }
+    const custom = answer.custom
+    if (custom !== undefined && (typeof custom !== 'string' || custom.length > MAX_CUSTOM)) return { error: 'custom must be a short string' }
+    normalized.push({
+      id: answer.id,
+      selected,
+      ...(typeof custom === 'string' && custom !== '' ? { custom } : {}),
+    })
+  }
+  return { rootId, callId, answers: normalized }
+}
+
+/**
+ * Build the model-facing follow-up message that carries a late panel answer.
+ *
+ * The native service only accepts late answers for questions in its own
+ * projection; compatibility questions live in ours, so the answer is delivered
+ * as the same `user-question-reply` user message the native path would produce.
+ *
+ * @param options.callId - question being answered.
+ * @param options.questions - original question batch.
+ * @param options.answers - validated answer items.
+ * @param options.id - stable message id from the caller.
+ * @returns one user message value.
+ */
+export function panelAnswerMessage({ callId, questions, answers, id }) {
+  const payload = {
+    kind: 'answer_to_pending_question',
+    tool: PANEL_QUESTION_TOOL,
+    callId,
+    questions,
+    answers,
+  }
+  return {
+    id,
+    role: 'user',
+    content: [{ type: 'text', text: JSON.stringify(payload) }],
+    source: { kind: 'user-question-reply', callId },
+  }
+}

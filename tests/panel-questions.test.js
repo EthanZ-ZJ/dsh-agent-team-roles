@@ -4,7 +4,9 @@ import {
   asksWithTimeout,
   createPanelQuestionTool,
   PANEL_QUESTION_TOOL,
+  panelAnswerMessage,
   panelQuestionProjection,
+  parsePanelAnswer,
 } from '../src/panel-questions.js'
 
 const call = (seq, callId) => ({
@@ -113,6 +115,37 @@ test('the compatibility tool maps arguments onto the timed service', async () =>
   assert.equal(calls[0].timeoutMs, 5000)
   assert.equal(calls[0].request.agent.id, 'lead')
   assert.deepEqual(calls[0].request.questions, [{ id: 'q1', question: 'Which?', options: [{ label: 'A' }], multiSelect: true }])
+})
+
+test('a late panel answer is validated and becomes a user-question-reply message', () => {
+  const parsed = parsePanelAnswer({
+    rootId: 'session-1',
+    callId: 'call-9',
+    answers: [{ id: 'q1', selected: ['A'], custom: 'note' }],
+  })
+  assert.deepEqual(parsed, {
+    rootId: 'session-1',
+    callId: 'call-9',
+    answers: [{ id: 'q1', selected: ['A'], custom: 'note' }],
+  })
+  assert.equal(parsePanelAnswer({ callId: 'x', answers: [] }).error, 'rootId is required')
+  assert.equal(parsePanelAnswer({ rootId: 's', answers: [{ id: 'q', selected: [] }] }).error, 'callId is required')
+  assert.equal(parsePanelAnswer({ rootId: 's', callId: 'c', answers: [] }).error, 'answers must be a non-empty array')
+  assert.equal(parsePanelAnswer({ rootId: 's', callId: 'c', answers: [{ id: 'q', selected: 'A' }] }).error, 'each answer needs a selected array')
+
+  const message = panelAnswerMessage({
+    callId: 'call-9',
+    questions: [{ id: 'q1', question: 'Which?' }],
+    answers: [{ id: 'q1', selected: ['A'] }],
+    id: 'message-1',
+  })
+  assert.equal(message.role, 'user')
+  assert.equal(message.id, 'message-1')
+  assert.deepEqual(message.source, { kind: 'user-question-reply', callId: 'call-9' })
+  const payload = JSON.parse(message.content[0].text)
+  assert.equal(payload.kind, 'answer_to_pending_question')
+  assert.equal(payload.callId, 'call-9')
+  assert.deepEqual(payload.answers, [{ id: 'q1', selected: ['A'] }])
 })
 
 test('an in-time answer comes back in the model-facing shape', async () => {

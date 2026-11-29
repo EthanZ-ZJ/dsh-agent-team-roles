@@ -4152,7 +4152,9 @@ window.__ModuleLoader__.load({
         const compatActive = Array.isArray(panelQuestions?.active) ? panelQuestions.active : EMPTY_DECISIONS
         const active = [
           ...nativeActive,
-          ...compatActive.filter((row) => !nativeActive.some((native) => native.callId === row.callId)),
+          ...compatActive
+            .filter((row) => !nativeActive.some((native) => native.callId === row.callId))
+            .map((row) => ({ ...row, panelCompat: true })),
         ]
         const activeKey = active.map((row) => row.callId).join('|')
         React.useEffect(() => {
@@ -4251,17 +4253,34 @@ window.__ModuleLoader__.load({
                 notice(row.callId, 'error', t('leadDecisionPermission'))
                 return
               }
-              if (typeof lateAnswer?.answer !== 'function') {
-                notice(row.callId, 'error', t('leadDecisionUnavailable'))
-                return
+              if (row.panelCompat === true) {
+                if (typeof fetch !== 'function') {
+                  notice(row.callId, 'error', t('leadDecisionUnavailable'))
+                  return
+                }
+                const response = await fetch('/agent-team-roles/answer-panel-question', {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ rootId: sessionId, callId: row.callId, answers }),
+                })
+                const data = await response.json().catch(() => undefined)
+                if (response.ok !== true || data?.ok !== true) {
+                  throw new Error(data?.error ?? t('leadDecisionStale'))
+                }
+                notice(row.callId, 'notice', t('leadDecisionQueued'))
+              } else {
+                if (typeof lateAnswer?.answer !== 'function') {
+                  notice(row.callId, 'error', t('leadDecisionUnavailable'))
+                  return
+                }
+                const response = await lateAnswer.answer(sessionId, row.callId, { answers })
+                if (response?.ok !== true) throw new Error(response?.error?.message ?? t('leadDecisionError'))
+                if (response.value === false) {
+                  notice(row.callId, 'error', t('leadDecisionStale'))
+                  return
+                }
+                notice(row.callId, 'notice', queuedReply(inbox, row.callId) ? t('leadDecisionQueued') : t('leadDecisionSent'))
               }
-              const response = await lateAnswer.answer(sessionId, row.callId, { answers })
-              if (response?.ok !== true) throw new Error(response?.error?.message ?? t('leadDecisionError'))
-              if (response.value === false) {
-                notice(row.callId, 'error', t('leadDecisionStale'))
-                return
-              }
-              notice(row.callId, 'notice', queuedReply(inbox, row.callId) ? t('leadDecisionQueued') : t('leadDecisionSent'))
             }
             setDrafts((current) => ({ ...current, [row.callId]: emptyQuestionDraft(row.questions) }))
           } catch (error) {

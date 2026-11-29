@@ -25,7 +25,7 @@ import { leadDelegateReason, leadToolPolicy } from './lead-policy.js'
 import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatusPrompt, leadStatusReminder } from './lead-status.js'
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './reality-check.js'
-import { asksWithTimeout, createPanelQuestionTool, PANEL_QUESTION_TOOL, panelQuestionProjection } from './panel-questions.js'
+import { asksWithTimeout, createPanelQuestionTool, panelAnswerMessage, PANEL_QUESTION_TOOL, panelQuestionProjection, parsePanelAnswer } from './panel-questions.js'
 import {
   SELF_SERVICE_TOOLS,
   createLeadWorkflowCounter,
@@ -1608,6 +1608,61 @@ export function apply(ctx, config) {
         })
       },
     }), 'agent-team-roles:roster-route')
+    // Late answers for compatibility questions: the native service only accepts
+    // answers for questions in its own projection, so deliver the same
+    // user-question-reply message directly to the Lead as a follow-up turn.
+    scope.effect(() => scope.webServer.register({
+      kind: 'exact',
+      path: '/agent-team-roles/answer-panel-question',
+      handler: async (req, res) => {
+        const send = (status, body) => {
+          res.statusCode = status
+          res.setHeader('content-type', 'application/json; charset=utf-8')
+          res.setHeader('cache-control', 'no-store')
+          res.end(JSON.stringify(body))
+        }
+        if (req.method !== 'POST') return send(405, { ok: false, error: 'POST only' })
+        let raw = ''
+        try {
+          for await (const chunk of req) raw += chunk
+        } catch {
+          return send(400, { ok: false, error: 'unreadable body' })
+        }
+        let body
+        try {
+          body = JSON.parse(raw)
+        } catch {
+          return send(400, { ok: false, error: 'invalid JSON body' })
+        }
+        const request = parsePanelAnswer(body)
+        if (request.error !== undefined) return send(400, { ok: false, error: request.error })
+        const agent = ctx.agents.list().find((candidate) => candidate.id === request.rootId || candidate.session?.id === request.rootId)
+        if (agent === undefined || !isTeamLeadPreset(agent, ctx) || desiredInstallMode(agent) !== 'lead') {
+          return send(404, { ok: false, error: 'no Team Lead session' })
+        }
+        let state = null
+        try {
+          state = ctx.get('sessionProjections')?.stateOf?.(agent.session, 'agentTeamPanelQuestions') ?? null
+        } catch {
+          state = null
+        }
+        const row = Array.isArray(state?.questions?.active)
+          ? state.questions.active.find((item) => item.callId === request.callId && item.state === 'continued')
+          : undefined
+        if (row === undefined) return send(409, { ok: false, error: 'this question can no longer take this answer' })
+        try {
+          agent.followup(panelAnswerMessage({
+            callId: row.callId,
+            questions: row.questions,
+            answers: request.answers,
+            id: randomUUID(),
+          }))
+        } catch (error) {
+          return send(409, { ok: false, error: error instanceof Error ? error.message : String(error) })
+        }
+        return send(200, { ok: true, queued: true })
+      },
+    }), 'agent-team-roles:panel-answer-route')
     scope.effect(() => scope.webServer.register(settingsLogRoute(settingsLog)), 'agent-team-roles:settings-log-route')
     scope.effect(() => scope.webServer.register(settingsLogNoteRoute(settingsLog)), 'agent-team-roles:settings-log-note-route')
     scope.effect(() => scope.webServer.register(memberModelRoute(switchMemberModel)), 'agent-team-roles:member-model-route')

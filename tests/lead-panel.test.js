@@ -116,15 +116,20 @@ async function mount() {
   }
   const doc = { body: {}, addEventListener() {}, removeEventListener() {} }
   const roster = { members: [] }
-  const fetchStub = async (url) => {
+  const answerRequests = []
+  const fetchStub = async (url, options) => {
     if (typeof url === 'string' && url.startsWith('/agent-team-roles/roster')) {
       return { ok: true, json: async () => ({ members: roster.members }) }
+    }
+    if (url === '/agent-team-roles/answer-panel-question') {
+      answerRequests.push(JSON.parse(options.body))
+      return { ok: true, json: async () => ({ ok: true, queued: true }) }
     }
     return { ok: false, json: async () => ({}) }
   }
   vm.runInNewContext(bundle, { window, document: doc, fetch: fetchStub })
   plugin.apply(ctx)
-  return { view, plugin, tabTypes, bodies, openTabs, composers, ctx, roster, english: () => english }
+  return { view, plugin, tabTypes, bodies, openTabs, composers, ctx, roster, answerRequests, english: () => english }
 }
 
 const statusView = {
@@ -389,6 +394,32 @@ test('the panel cross-checks assumed teammates against the live roster', async (
   assert.match(text, /se · idle · wait may be stale/)
   assert.match(text, /dev · running/)
   assert.match(text, /qa · member not found/)
+})
+
+test('a compatibility question answers through the panel host route, not the native remote', async () => {
+  const panel = await mount()
+  const Body = panel.bodies[0].component
+  const row = { ...decisionRow, state: 'continued' }
+  const props = bodyProps()
+  props.useProjection = (key, selector) => selector({
+    agentTeamLeadStatus: statusView,
+    agentPreset: 'team-lead',
+    userQuestions: { timed: false, questions: { active: [], settled: [] } },
+    agentTeamPanelQuestions: { active: [row], settled: [] },
+    inbox: {},
+    goal: null,
+  }[key])
+  await panel.view.settle(Body, props)
+  const button = matcher => panel.view.nodes.find(node => node.type === 'button' && matcher.test(textOf(node)))
+  await button(/All users/).props.onClick({})
+  await panel.view.settle(Body, props)
+  await button(/Review answers/).props.onClick({})
+  await panel.view.settle(Body, props)
+  await button(/Confirm and send/).props.onClick({})
+  await panel.view.settle(Body, props)
+  assert.deepEqual(panel.answerRequests, [{ rootId: 'root', callId: 'call-1', answers: [{ id: 'rollout', selected: ['All users'] }] }])
+  const text = panel.view.nodes.map(textOf).join(' ')
+  assert.match(text, /Answer queued/)
 })
 
 test('the waiting-on section lists external dependencies without an answer path', async () => {
