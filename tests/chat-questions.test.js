@@ -10,7 +10,7 @@ import {
 const assistant = (seq, turn, text) => ({
   type: 'assistant/message',
   seq,
-  data: { turn, content: [{ type: 'text', text }] },
+  data: { turn, message: { content: [{ type: 'text', text }] } },
 })
 const turnEnd = (seq, turn) => ({ type: 'turn/end', seq, data: { turn } })
 

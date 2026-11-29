@@ -12,7 +12,8 @@ const FENCE = /```[\s\S]*?```/g
 
 /** Text blocks of one assistant message event. */
 function messageText(event) {
-  const content = event?.data?.content
+  // `assistant/message` carries the assembled message under data.message.
+  const content = event?.data?.message?.content ?? event?.data?.content
   if (!Array.isArray(content)) return ''
   return content
     .filter((block) => block?.type === 'text' && typeof block.text === 'string')
