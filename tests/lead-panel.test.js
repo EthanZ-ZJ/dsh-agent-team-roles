@@ -114,9 +114,16 @@ async function mount() {
     },
   }
   const doc = { body: {}, addEventListener() {}, removeEventListener() {} }
-  vm.runInNewContext(bundle, { window, document: doc })
+  const roster = { members: [] }
+  const fetchStub = async (url) => {
+    if (typeof url === 'string' && url.startsWith('/agent-team-roles/roster')) {
+      return { ok: true, json: async () => ({ members: roster.members }) }
+    }
+    return { ok: false, json: async () => ({}) }
+  }
+  vm.runInNewContext(bundle, { window, document: doc, fetch: fetchStub })
   plugin.apply(ctx)
-  return { view, plugin, tabTypes, bodies, openTabs, composers, ctx, english: () => english }
+  return { view, plugin, tabTypes, bodies, openTabs, composers, ctx, roster, english: () => english }
 }
 
 const statusView = {
@@ -362,6 +369,25 @@ test('the panel marks a status that a finished turn never refreshed', async () =
   assert.match(text, /turn 3 content/)
   const stale = panel.view.nodes.find(node => node.type === 'p' && node.props.className === 'atr-lp__hint atr-lp__hint--stale')
   assert.ok(stale, 'stale note is rendered')
+})
+
+test('the panel cross-checks assumed teammates against the live roster', async () => {
+  const panel = await mount()
+  panel.roster.members = [
+    { name: 'se', status: 'idle' },
+    { name: 'dev', status: 'running' },
+  ]
+  const Body = panel.bodies[0].component
+  const props = bodyProps()
+  props.useProjection = (key, selector) => selector(key === 'agentTeamLeadStatus'
+    ? { ...statusView, waitingOnAgents: ['se', 'dev', 'qa'] }
+    : { goal: null, agentPreset: 'team-lead', userQuestions: { timed: true, questions: { active: [], settled: [] } }, inbox: {} }[key])
+  await panel.view.settle(Body, props)
+  const text = panel.view.nodes.map(textOf).join(' ')
+  assert.match(text, /Waiting on teammates/)
+  assert.match(text, /se · idle · wait may be stale/)
+  assert.match(text, /dev · running/)
+  assert.match(text, /qa · member not found/)
 })
 
 test('the waiting-on section lists external dependencies without an answer path', async () => {

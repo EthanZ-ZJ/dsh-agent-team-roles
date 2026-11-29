@@ -108,6 +108,27 @@ test('internal dispatch turns do not age the status; only user rounds do', () =>
   assert.match(leadStatusReminder(view(state)), /round 2 has no status update yet/)
 })
 
+test('assumed teammate targets are validated and folded for the roster check', async () => {
+  const tool = createLeadStatusTool((caller) => caller === lead)
+  const value = await tool.execute({
+    goal: 'Ship',
+    summary: 'Wiring done.',
+    next: 'Wait for reports.',
+    waitingOnAgents: ['se', 'dev-2'],
+  }, { agent: lead })
+  assert.deepEqual(value.waitingOnAgents, ['se', 'dev-2'])
+  await assert.rejects(tool.execute({ goal: 'x', summary: 'y', waitingOnAgents: ['SE'] }, { agent: lead }))
+  await assert.rejects(tool.execute({ goal: 'x', summary: 'y', waitingOnAgents: ['a', 'b', 'c', 'd'] }, { agent: lead }))
+
+  const args = { goal: 'Ship it', summary: 'Dispatched.', next: 'Wait for reports.', waitingOnAgents: ['se'] }
+  const state = fold([
+    turnStart(1, 1),
+    statusCall(2, 1, 1, 'call-1', args),
+    statusResult(3, 2, 1, 1, 'call-1', { kind: 'agent-team-lead-status', ...args }),
+  ])
+  assert.deepEqual(view(state).waitingOnAgents, ['se'])
+})
+
 test('a stale turn gets a prompt reminder until the status commits', () => {
   assert.match(leadStatusReminder({ currentTurn: 4, updatedTurn: 3 }), /turn 4 has no status update yet/)
   assert.equal(leadStatusReminder({ currentTurn: 4, updatedTurn: 4 }), '')

@@ -16,6 +16,7 @@
 
 import z from '@deepseek-ai/schemastery'
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { LEAD_ROLE_ID, findRole, mergeRoles, readConfig, roleFallbacks, roleForTarget } from './config.js'
 import { teamApi } from './team-compat.js'
@@ -23,6 +24,7 @@ import { activeMembers, leadCatalog, leadMemoryGuide, leadRoutingGuide, leadWork
 import { leadDelegateReason, leadToolPolicy } from './lead-policy.js'
 import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatusPrompt, leadStatusReminder } from './lead-status.js'
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
+import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './reality-check.js'
 import {
   SELF_SERVICE_TOOLS,
   createLeadWorkflowCounter,
@@ -100,6 +102,30 @@ function nativeScheduleState(ctx, agent) {
   } catch {
     return 'unknown'
   }
+}
+
+/** Current Lead status progress, or null when the projection is unavailable. */
+function leadStatusProgress(ctx, agent) {
+  try {
+    return ctx.get('sessionProjections')?.stateOf?.(agent.session, 'agentTeamLeadStatus')?.progress ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Live roster rows for the Team this Lead roots. */
+function leadMemberRows(ctx, agent) {
+  try {
+    const rows = teamApi(ctx).listMembers(agent)
+    return Array.isArray(rows) ? rows : []
+  } catch {
+    return []
+  }
+}
+
+/** Assumed teammates that the live roster says are no longer running. */
+function leadRealityIssues(ctx, agent) {
+  return memberIssues(leadStatusProgress(ctx, agent), leadMemberRows(ctx, agent))
 }
 
 /** Policy for native members with a custom role allow-list, including old saved roles. */
@@ -824,8 +850,12 @@ export function apply(ctx, config) {
               } catch {
                 progress = null
               }
+              let text = leadStatusPrompt
               const reminder = leadStatusReminder(progress)
-              return reminder === '' ? leadStatusPrompt : `${leadStatusPrompt}\n\n**${reminder}**`
+              if (reminder !== '') text = `${text}\n\n**${reminder}**`
+              const reality = realityCheckText(memberIssues(progress, leadMemberRows(ctx, agent)))
+              if (reality !== '') text = `${text}\n\n**${reality}**`
+              return text
             },
           }))
         }
@@ -983,6 +1013,39 @@ export function apply(ctx, config) {
   ctx.on('tools/change', reconcileLiveAgents)
   ctx.on('agent-preset/selected', reconcileLiveAgents)
 
+  // Deadlock breaker: a Lead that is idle while its status still waits on a
+  // stopped teammate gets one host wake-up per distinct mismatch, not a sweep
+  // every interval. The pre-step hook also corrects any later turn cheaply.
+  const wakeLedger = new WakeLedger()
+  const sweepRealityChecks = () => {
+    if (!ready || stopped) return
+    for (const agent of ctx.agents.list()) {
+      try {
+        if (agent?.status !== 'idle') continue
+        if (!isTeamLeadPreset(agent, ctx) || desiredInstallMode(agent) !== 'lead') continue
+        const issues = leadRealityIssues(ctx, agent)
+        if (issues.length === 0) continue
+        const key = `${agent.id}:${issues.map((issue) => `${issue.name}=${issue.status}`).sort().join(',')}`
+        if (!wakeLedger.take(key)) continue
+        const text = realityWakeText(issues)
+        if (text === '') continue
+        agent.followup({
+          id: randomUUID(),
+          role: 'user',
+          content: [{ type: 'text', text }],
+          source: { kind: 'agent-team-reality-check' },
+        })
+      } catch (error) {
+        ctx.logger?.warn(`[agent-team-roles] reality check failed for ${agent?.id}: ${error.message}`)
+      }
+    }
+  }
+  ctx.effect(() => {
+    const timer = setInterval(sweepRealityChecks, 30_000)
+    timer.unref?.()
+    return () => clearInterval(timer)
+  }, 'agent-team-roles:reality-watchdog')
+
   ctx.effect(() => ctx.on('agent/pre-step', async ({ agent, messages, turn }, next) => {
     leadTurns.set(agent.id, turn)
     // Backstop reconcile: the preset may resolve after `agent/created`, and a
@@ -994,12 +1057,29 @@ export function apply(ctx, config) {
     } catch (error) {
       ctx.logger?.warn(`[agent-team-roles] cannot install on agent ${agent.id} at pre-step: ${error.message}`)
     }
-    if (desiredInstallMode(agent) !== 'lead' || !Array.isArray(messages) || !isHandshakeOnly(messages)) {
-      return next()
-    }
+    const leadMode = desiredInstallMode(agent) === 'lead'
+    if (!leadMode || !Array.isArray(messages)) return next()
+    const handshake = isHandshakeOnly(messages)
+    const issues = handshake ? [] : leadRealityIssues(ctx, agent)
     const decision = await next()
     if (decision.kind !== 'enter') return decision
-    return { ...decision, messages: [] }
+    if (handshake) return { ...decision, messages: [] }
+    const marker = 'Reality check from the host:'
+    const alreadyChecked = decision.messages.some((message) => Array.isArray(message?.content)
+      && message.content.some((block) => block?.type === 'text' && typeof block.text === 'string' && block.text.includes(marker)))
+    if (issues.length === 0 || alreadyChecked) return decision
+    return {
+      ...decision,
+      messages: [
+        ...decision.messages,
+        {
+          id: randomUUID(),
+          role: 'user',
+          content: [{ type: 'text', text: realityCheckText(issues) }],
+          source: { kind: 'agent-team-reality-check' },
+        },
+      ],
+    }
   }), 'agent-team-roles:handshake-pre-step')
 
   // The Web composer's pull control invokes this command through the existing
@@ -1455,6 +1535,35 @@ export function apply(ctx, config) {
     scope.effect(() => scope.webServer.register(memberModelsRoute(listMemberRoots)), 'agent-team-roles:member-models-route')
     scope.effect(() => scope.webServer.register(gatesRoute(listGateView)), 'agent-team-roles:gates-view-route')
     scope.effect(() => scope.webServer.register(roleCatalogRoute(() => roleStore.list())), 'agent-team-roles:role-catalog-route')
+    // The sidebar compares the Lead's assumed teammates with this live roster.
+    scope.effect(() => scope.webServer.register({
+      kind: 'exact',
+      path: '/agent-team-roles/roster',
+      resource: async (request) => {
+        const rootId = new URL(request.url).searchParams.get('rootId')
+        const agent = ctx.agents.list().find((candidate) => candidate.id === rootId || candidate.session?.id === rootId)
+        if (agent === undefined) {
+          return new Response(JSON.stringify({ members: [] }), {
+            status: 404,
+            headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+          })
+        }
+        try {
+          await teamApi(ctx).refreshMembers(agent)
+        } catch {
+          // A stale roster still beats no roster; the panel marks unknown rows.
+        }
+        const members = leadMemberRows(ctx, agent).map((row) => ({
+          name: typeof row?.name === 'string' ? row.name : '',
+          status: typeof row?.status === 'string' ? row.status : 'unknown',
+          role: typeof row?.role === 'string' ? row.role : '',
+        }))
+        return new Response(JSON.stringify({ members }), {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        })
+      },
+    }), 'agent-team-roles:roster-route')
     scope.effect(() => scope.webServer.register(settingsLogRoute(settingsLog)), 'agent-team-roles:settings-log-route')
     scope.effect(() => scope.webServer.register(settingsLogNoteRoute(settingsLog)), 'agent-team-roles:settings-log-note-route')
     scope.effect(() => scope.webServer.register(memberModelRoute(switchMemberModel)), 'agent-team-roles:member-model-route')

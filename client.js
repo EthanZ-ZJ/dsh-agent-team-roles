@@ -201,6 +201,12 @@ window.__ModuleLoader__.load({
       leadNeedsEmpty: '现在不需要你做什么。',
       leadWaitingTitle: '团队在等',
       leadWaitingHint: '外部依赖，不需要你操作',
+      leadAgentsTitle: '团队内等待',
+      leadAgentsHint: '实时核对',
+      leadAgentRunning: '进行中',
+      leadAgentStopped: '已空闲 · 等待可能失效',
+      leadAgentMissing: '未找到成员',
+      leadAgentUnknown: '状态未知',
       leadDecisionCount: '{count} 项待决定',
       leadDecisionMulti: '可选择多项。',
       leadDecisionPro: '优点：',
@@ -535,6 +541,12 @@ window.__ModuleLoader__.load({
       leadNeedsEmpty: 'Nothing needs you right now.',
       leadWaitingTitle: 'Waiting on',
       leadWaitingHint: 'External, no action from you',
+      leadAgentsTitle: 'Waiting on teammates',
+      leadAgentsHint: 'live check',
+      leadAgentRunning: 'running',
+      leadAgentStopped: 'idle · wait may be stale',
+      leadAgentMissing: 'member not found',
+      leadAgentUnknown: 'status unknown',
       leadDecisionCount: '{count} awaiting a decision',
       leadDecisionMulti: 'You can choose more than one.',
       leadDecisionPro: 'Pro:',
@@ -3969,6 +3981,7 @@ window.__ModuleLoader__.load({
 .atr-lp__deps { display:flex; flex-direction:column; gap:6px; }
 .atr-lp-dep { display:flex; gap:8px; margin:0; font-size:12px; line-height:1.5; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
 .atr-lp-dep::before { content:""; width:4px; height:4px; margin-top:8px; border-radius:50%; flex:none; background:var(--dsw-alias-state-idle-primary); }
+.atr-lp-agent { display:flex; gap:8px; align-items:baseline; margin:0; font-size:12px; line-height:1.5; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
 .atr-lp-card { display:flex; flex-direction:column; gap:13px; padding:13px; border:1px solid var(--dsw-alias-border-l1); border-radius:12px; background:var(--dsw-alias-bg-layer-1); }
 .atr-lp-card__head { display:flex; align-items:center; gap:7px; font-size:11.5px; line-height:1.4; color:var(--dsw-alias-label-tertiary); }
 .atr-lp-q { display:flex; flex-direction:column; gap:7px; }
@@ -4096,6 +4109,41 @@ window.__ModuleLoader__.load({
         const [drafts, setDrafts] = React.useState(() => ({}))
         const [busy, setBusy] = React.useState('')
         const [feedback, setFeedback] = React.useState({})
+        const [roster, setRoster] = React.useState(null)
+        const waitingAgents = Array.isArray(status?.waitingOnAgents)
+          ? status.waitingOnAgents.filter((name) => typeof name === 'string' && name !== '')
+          : []
+        const waitingAgentsKey = waitingAgents.join('|')
+        React.useEffect(() => {
+          if (typeof window === 'undefined' || typeof fetch !== 'function') return undefined
+          let alive = true
+          const load = () => {
+            void fetch(`/agent-team-roles/roster?rootId=${encodeURIComponent(sessionId)}`)
+              .then(async (response) => {
+                if (response === undefined || response === null || response.ok === false) return
+                const data = await response.json()
+                if (alive && Array.isArray(data?.members)) setRoster(data.members)
+              })
+              .catch(() => {
+                // A failed roster read leaves the rows marked unknown.
+              })
+          }
+          load()
+          if (waitingAgentsKey === '' || typeof window.setInterval !== 'function') {
+            return () => { alive = false }
+          }
+          const timer = window.setInterval(load, 20_000)
+          return () => {
+            alive = false
+            window.clearInterval?.(timer)
+          }
+        }, [sessionId, waitingAgentsKey])
+        const agentStatusOf = (name) => {
+          if (!Array.isArray(roster)) return 'unknown'
+          const member = roster.find((row) => row?.name === name)
+          if (member === undefined) return roster.length === 0 ? 'missing' : 'missing'
+          return typeof member.status === 'string' ? member.status : 'unknown'
+        }
 
         const active = Array.isArray(questions?.active) ? questions.active : EMPTY_DECISIONS
         const activeKey = active.map((row) => row.callId).join('|')
@@ -4408,6 +4456,12 @@ window.__ModuleLoader__.load({
         const waitingOn = Array.isArray(status?.waitingOn)
           ? status.waitingOn.filter((line) => typeof line === 'string' && line.trim() !== '')
           : []
+        const agentTone = (state) => (state === 'running' ? 'live' : state === 'unknown' ? 'idle' : 'stale')
+        const agentText = (state) => (state === 'running'
+          ? t('leadAgentRunning')
+          : state === 'unknown'
+            ? t('leadAgentUnknown')
+            : state === 'missing' ? t('leadAgentMissing') : t('leadAgentStopped'))
 
         return h('div', { className: 'atr-lp' }, [
           h('style', { key: 'style' }, LEAD_PANEL_CSS),
@@ -4424,6 +4478,19 @@ window.__ModuleLoader__.load({
             questions?.timed === false
               ? h('p', { key: 'legacy', className: 'atr-lp-note' }, t('leadDecisionLegacy'))
               : null,
+          ]),
+          waitingAgents.length === 0 ? null : h('section', { key: 'agents', className: 'atr-lp__section' }, [
+            h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
+              h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('leadAgentsTitle')),
+              h('span', { key: 'hint', className: 'atr-lp__count' }, t('leadAgentsHint')),
+            ]),
+            h('div', { key: 'rows', className: 'atr-lp__deps' }, waitingAgents.map((name) => {
+              const state = agentStatusOf(name)
+              return h('p', { key: name, className: 'atr-lp-agent' }, [
+                h('span', { key: 'dot', className: `atr-lp__dot atr-lp__dot--${agentTone(state)}`, 'aria-hidden': true }),
+                h('span', { key: 'text' }, `${name} · ${agentText(state)}`),
+              ])
+            })),
           ]),
           waitingOn.length === 0 ? null : h('section', { key: 'waiting', className: 'atr-lp__section' }, [
             h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [

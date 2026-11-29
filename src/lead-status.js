@@ -8,6 +8,9 @@ const FIELDS = {
   next: { limit: 240, description: 'The single next action YOU will take. Leave empty when nothing is next; never use it as the only record of something the user must decide (max 240 characters).' },
 }
 const WAITING = { limit: 5, textLimit: 140 }
+const WAITING_AGENTS = { limit: 3, textLimit: 64 }
+const memberName = z.string().min(1).max(WAITING_AGENTS.textLimit)
+  .regex(/^[a-z][a-z0-9-]{0,63}$/, 'Use a teammate target such as "se" or "dev-2".')
 const REQUIRED_FIELDS = ['goal', 'summary']
 const plainText = (min, max) => z.string().min(min).max(max)
   .regex(/^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]*$/u, 'Use one line of plain text.')
@@ -18,12 +21,14 @@ const statusFields = z.strictObject({
   summary: plainText(1, FIELDS.summary.limit),
   next: plainText(0, FIELDS.next.limit),
   waitingOn: z.array(waitingText).max(WAITING.limit).optional(),
+  waitingOnAgents: z.array(memberName).max(WAITING_AGENTS.limit).optional(),
 })
 const argsSchema = z.strictObject({
   goal: z.string().max(FIELDS.goal.limit).trim().pipe(statusFields.shape.goal),
   summary: z.string().max(FIELDS.summary.limit).trim().pipe(statusFields.shape.summary),
   next: z.string().max(FIELDS.next.limit).trim().pipe(statusFields.shape.next).default(''),
   waitingOn: z.array(z.string().max(WAITING.textLimit).trim().pipe(waitingText)).max(WAITING.limit).default([]),
+  waitingOnAgents: z.array(memberName).max(WAITING_AGENTS.limit).default([]),
 })
 const resultSchema = statusFields.extend({ kind: z.literal(STATUS_KIND) })
 const position = z.number().int().nonnegative()
@@ -89,6 +94,12 @@ export const leadStatusPrompt = [
   '- The panel has two separate sections: "Needs you" (answerable questions only) and "Waiting on" (read-only dependencies). One item must not appear in both; `next` is only your own next action.',
   '- Before replying, split the three: anything only the user can do becomes a question card; anything outside the team\'s control becomes a dependency line; everything else is your own `next`.',
   '',
+  '**`waitingOnAgents` — teammates you dispatched and have not heard back from**',
+  '- List at most 3 teammate targets (the same names spawn_team_member/messaging uses). Clear an entry as soon as that member reports; an empty list means you are waiting on no one.',
+  '- Never write "waiting for SE" (or any teammate) in `next` or in `waitingOn`: the panel derives that from `waitingOnAgents` and checks the live roster, so a free-text claim only becomes stale.',
+  '- Do not idle-wait on a member when you have other work: dispatch, end the turn, and let the runtime wake you. If you do call wait_agent and it times out, check the member\'s real status before assuming it is still working.',
+  '- When a host reality check says a listed member is idle, missing, or finished, reconcile immediately: re-check the team, then either send it a new task or clear that entry and update the status. Never keep waiting on a stopped member.',
+  '',
   '**`ask_user_question` — how to ask for a decision**',
   '- Use it when the decision needs the user\'s authority: an approval, a scope change, an irreversible or costly action, or a choice between real alternatives. Do not ask about things you can settle from the request, the role rules, or the code.',
   '- The same tool also carries a user action that is not a choice (provide a file, a credential pointer, a screenshot, or click an external button): ask one question without options so the typed answer comes back through the panel. Never leave it only in chat.',
@@ -121,6 +132,11 @@ const parameters = {
   waitingOn: {
     type: 'array',
     description: 'External dependencies the team is waiting on and the user does not need to act on right now (CI pipeline, vendor, another team, release window): one line each, formatted "who: what (impact)", at most 5. Never put user decisions here; those go through ask_user_question.',
+    items: { type: 'string' },
+  },
+  waitingOnAgents: {
+    type: 'array',
+    description: 'Teammate targets you dispatched and are still waiting on, at most 3 (for example ["se","dev"]). Clear an entry as soon as that member reports. The panel compares these against the live roster and warns when a member is no longer running.',
     items: { type: 'string' },
   },
 }
