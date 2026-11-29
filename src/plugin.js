@@ -22,6 +22,7 @@ import { teamApi } from './team-compat.js'
 import { activeMembers, leadCatalog, leadMemoryGuide, leadRoutingGuide, leadWorkflowGuide, memberPersona } from './prompts.js'
 import { leadDelegateReason, leadToolPolicy } from './lead-policy.js'
 import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatusPrompt } from './lead-status.js'
+import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import {
   SELF_SERVICE_TOOLS,
   createLeadWorkflowCounter,
@@ -78,6 +79,28 @@ const TSE_BROWSER_TOOLS = [
   'focus_window', 'snapshot', 'find', 'get', 'is', 'screenshot', 'click',
   'set_value', 'type', 'select', 'scroll', 'scroll_to', 'press', 'wait',
 ].map((action) => `mcp__agent-desktop__desktop_${action}`)
+
+/** Visible tool names for one live Agent, or an empty list when the registry cannot answer. */
+function visibleToolNames(ctx, agent) {
+  try {
+    const view = ctx.get('tools')?.view?.(agent)
+    return view?.visible === undefined ? [] : [...view.visible.keys()]
+  } catch {
+    return []
+  }
+}
+
+/** Whether this Agent's composition already mounts the native schedule tools. */
+function nativeScheduleState(ctx, agent) {
+  try {
+    const view = ctx.get('tools')?.view?.(agent)
+    if (view?.visible === undefined) return 'unknown'
+    const names = [...view.visible.keys()]
+    return SCHEDULE_SHIM_NAMES.some((name) => names.includes(name)) ? 'native' : 'missing'
+  } catch {
+    return 'unknown'
+  }
+}
 
 /** Policy for native members with a custom role allow-list, including old saved roles. */
 export function nativeMemberAllowList(roleId, configuredTools) {
@@ -794,6 +817,16 @@ export function apply(ctx, config) {
             order: scoped.systemPrompt.getSectionOrder('TEAM_POLICY') + 14,
             text: () => (canUpdate(agent) ? leadStatusPrompt : ''),
           }))
+        }
+        // Older Team Lead sessions keep their frozen preset composition. When it
+        // predates the schedule plugin, register the same Host-service-backed
+        // definitions so the session gets automation without a new window. A
+        // newly composed session already has the native tools and is left alone.
+        if (nativeScheduleState(ctx, agent) === 'missing') {
+          for (const definition of createScheduleTools({ ctx, agent })) {
+            register(installerScope.tools.register(definition))
+            teamToolNames.add(definition.name)
+          }
         }
         // The commands service requires a command-injected child of agent.ctx
         // for scoped discovery. Injection activates asynchronously, and fiber
