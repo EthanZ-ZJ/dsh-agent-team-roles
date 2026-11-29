@@ -236,6 +236,7 @@ window.__ModuleLoader__.load({
       leadDecisionClosed: '问题已关闭，未确认有回答。',
       leadDecisionStale: '此问题已无法接收此回答。请在对话中查看最新状态。',
       leadDecisionError: '未能确认回答是否发送。请检查连接，或在对话中查看后重试。',
+      leadDecisionUnavailable: '补充回答通道尚未就绪，请稍后重试。',
       leadStatusOnlyLead: '此面板仅用于 Team Lead 会话。',
       leadStatusEmptyHint: 'Lead 会在每轮结束时更新这里。',
       leadDecisionEmptyHint: '需要你拍板时，问题会出现在这里。',
@@ -576,6 +577,7 @@ window.__ModuleLoader__.load({
       leadDecisionClosed: 'Question closed without a confirmed answer.',
       leadDecisionStale: 'This question can no longer take this answer. Check the conversation for the latest state.',
       leadDecisionError: 'Could not confirm delivery. Check your connection or look in the conversation before trying again.',
+      leadDecisionUnavailable: 'The follow-up answer channel is not ready yet. Try again in a moment.',
       leadStatusOnlyLead: 'This panel belongs to Team Lead sessions.',
       leadStatusEmptyHint: 'The Lead updates this at the end of each turn.',
       leadDecisionEmptyHint: 'Questions that need your call will appear here.',
@@ -4087,7 +4089,7 @@ window.__ModuleLoader__.load({
     }
 
     /** One right-sidebar tab body: Lead status plus every answerable decision. */
-    function createLeadStatusBody(ctx, t) {
+    function createLeadStatusBody(ctx, t, lateAnswer) {
       return function LeadStatusBody(props) {
         const sessionId = props.sessionId
         const projection = typeof props.useProjection === 'function' ? props.useProjection : () => undefined
@@ -4249,7 +4251,11 @@ window.__ModuleLoader__.load({
                 notice(row.callId, 'error', t('leadDecisionPermission'))
                 return
               }
-              const response = await ctx.remote.userQuestions.answer(sessionId, row.callId, { answers })
+              if (typeof lateAnswer?.answer !== 'function') {
+                notice(row.callId, 'error', t('leadDecisionUnavailable'))
+                return
+              }
+              const response = await lateAnswer.answer(sessionId, row.callId, { answers })
               if (response?.ok !== true) throw new Error(response?.error?.message ?? t('leadDecisionError'))
               if (response.value === false) {
                 notice(row.callId, 'error', t('leadDecisionStale'))
@@ -4566,6 +4572,30 @@ window.__ModuleLoader__.load({
 
     /** Register the tab type and body; profiles without the right sidebar keep the rest working. */
     function installLeadStatus(ctx, t) {
+      // Late answers live on a Remote that the plugin does not inject globally:
+      // requiring it at activation would fail profiles without the question UI,
+      // so bridge it lazily and let the panel report "not ready" meanwhile.
+      const lateAnswer = { answer: undefined }
+      if (typeof ctx.inject === 'function') {
+        ctx.effect(() => {
+          let fiber
+          try {
+            fiber = ctx.inject(['remote.userQuestions'], (remoteScope) => {
+              lateAnswer.answer = (sessionId, callId, payload) => remoteScope.remote.userQuestions.answer(sessionId, callId, payload)
+            })
+          } catch {
+            lateAnswer.answer = undefined
+          }
+          return () => {
+            lateAnswer.answer = undefined
+            try {
+              void fiber?.dispose?.()
+            } catch {
+              // The plugin scope is unwinding.
+            }
+          }
+        }, 'agent-team-roles:lead-late-answers')
+      }
       const setup = (slots, tabs) => {
         try {
           if (tabs === undefined || typeof tabs.register !== 'function') {
@@ -4589,7 +4619,7 @@ window.__ModuleLoader__.load({
               name: 'sidebar.right.pane.tab',
               key: LEAD_TAB_ID,
               locale: NS,
-            }, createLeadStatusBody(ctx, t)))
+            }, createLeadStatusBody(ctx, t, lateAnswer)))
           } catch (error) {
           }
           return () => {

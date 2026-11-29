@@ -101,6 +101,7 @@ async function mount() {
       run({
         slots,
         sidebarRightTabs: { register: definition => { tabTypes.push(definition); return () => {} } },
+        remote: ctx.remote,
       })
       return { dispose: () => {} }
     },
