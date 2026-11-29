@@ -161,6 +161,8 @@ test('the bundle registers a Lead-status tab type and its body seat', async () =
   assert.equal(panel.tabTypes[0].kind, 'team-lead-status')
   assert.equal(panel.tabTypes[0].title(), 'Lead status')
   assert.equal(panel.bodies.length, 1)
+  assert.equal(panel.tabTypes[0].guide[0].id, 'lead-status')
+  assert.equal(typeof panel.tabTypes[0].guide[0].icon, 'function', 'the guide card ships an icon')
   assert.equal(panel.bodies[0].definition.key, 'dsh-agent-team-roles/team-lead-status')
 })
 
