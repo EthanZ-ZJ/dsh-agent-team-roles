@@ -5,6 +5,7 @@ import {
   LEAD_STATUS_TOOL,
   leadStatusProjection,
   leadStatusPrompt,
+  leadStatusReminder,
 } from '../src/lead-status.js'
 
 const lead = { id: 'root-session' }
@@ -73,6 +74,13 @@ test('the guidance teaches both panel tools and the tradeoff format', () => {
   assert.match(leadStatusPrompt, /timeout: -1/)
   assert.match(leadStatusPrompt, /never reaches the panel/)
   assert.match(leadStatusPrompt, /decision card/)
+})
+
+test('a stale turn gets a prompt reminder until the status commits', () => {
+  assert.match(leadStatusReminder({ currentTurn: 4, updatedTurn: 3 }), /turn 4 has no status update yet/)
+  assert.equal(leadStatusReminder({ currentTurn: 4, updatedTurn: 4 }), '')
+  assert.equal(leadStatusReminder({ currentTurn: 4 }), '')
+  assert.equal(leadStatusReminder(null), '')
 })
 
 test('the status tool records a bounded plain-text update for the active Lead', async () => {

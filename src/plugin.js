@@ -21,7 +21,7 @@ import { LEAD_ROLE_ID, findRole, mergeRoles, readConfig, roleFallbacks, roleForT
 import { teamApi } from './team-compat.js'
 import { activeMembers, leadCatalog, leadMemoryGuide, leadRoutingGuide, leadWorkflowGuide, memberPersona } from './prompts.js'
 import { leadDelegateReason, leadToolPolicy } from './lead-policy.js'
-import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatusPrompt } from './lead-status.js'
+import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatusPrompt, leadStatusReminder } from './lead-status.js'
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import {
   SELF_SERVICE_TOOLS,
@@ -815,7 +815,18 @@ export function apply(ctx, config) {
           register(installerScope.systemPrompt.section({
             name: 'agent-team-roles:lead-status',
             order: scoped.systemPrompt.getSectionOrder('TEAM_POLICY') + 14,
-            text: () => (canUpdate(agent) ? leadStatusPrompt : ''),
+            text: () => {
+              if (!canUpdate(agent)) return ''
+              let progress = null
+              try {
+                // Re-read per model request: once the tool commits this turn, the reminder disappears.
+                progress = ctx.get('sessionProjections')?.stateOf?.(agent.session, 'agentTeamLeadStatus')?.progress ?? null
+              } catch {
+                progress = null
+              }
+              const reminder = leadStatusReminder(progress)
+              return reminder === '' ? leadStatusPrompt : `${leadStatusPrompt}\n\n**${reminder}**`
+            },
           }))
         }
         // Older Team Lead sessions keep their frozen preset composition. When it

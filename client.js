@@ -189,6 +189,9 @@ window.__ModuleLoader__.load({
       leadStatusWorkingFirst: 'Lead 正在工作，尚未发布首条进展。',
       leadStatusCurrent: '本轮更新',
       leadStatusPrevious: '第 {turn} 轮更新',
+      leadStatusStale: '落后 {count} 轮',
+      leadStatusStaleWorking: 'Lead 正在本轮工作；本轮结束时刷新。',
+      leadStatusStaleIdle: 'Lead 上一轮结束时没有刷新面板，下面是第 {turn} 轮的状态。',
       leadStatusWorking: '进行中',
       leadStatusUpdate: '最新进展',
       leadStatusNext: '下一步',
@@ -520,6 +523,9 @@ window.__ModuleLoader__.load({
       leadStatusWorkingFirst: 'The Lead is working and hasn’t posted an update yet.',
       leadStatusCurrent: 'Updated this turn',
       leadStatusPrevious: 'Updated in turn {turn}',
+      leadStatusStale: 'behind {count}',
+      leadStatusStaleWorking: 'The Lead is working on this turn; the panel refreshes when it ends.',
+      leadStatusStaleIdle: 'The Lead ended the last turn without refreshing the panel; this is turn {turn} content.',
       leadStatusWorking: 'Working',
       leadStatusUpdate: 'Latest progress',
       leadStatusNext: 'Next step',
@@ -3951,6 +3957,7 @@ window.__ModuleLoader__.load({
 .atr-lp__goal { margin:0; padding-left:12px; border-left:2px solid var(--dsw-alias-brand-primary); font-size:15.5px; line-height:1.5; font-weight:600; letter-spacing:-0.005em; overflow-wrap:anywhere; }
 .atr-lp__goal--empty { border-left-color:var(--dsw-alias-border-l2); font-weight:500; color:var(--dsw-alias-label-secondary); }
 .atr-lp__hint { margin:0; font-size:12px; line-height:1.55; color:var(--dsw-alias-label-tertiary); }
+.atr-lp__hint--stale { color:var(--dsw-alias-state-warn-primary); }
 .atr-lp__block { display:flex; flex-direction:column; gap:4px; }
 .atr-lp__eyebrow { font-size:11.5px; line-height:1.4; color:var(--dsw-alias-label-tertiary); }
 .atr-lp__body { margin:0; font-size:13px; line-height:1.62; white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -4212,16 +4219,25 @@ window.__ModuleLoader__.load({
           ? ''
           : new Date(status.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         const isCurrent = status !== null && status !== undefined && status.currentTurn > 0 && status.updatedTurn === status.currentTurn
+        const staleTurns = status === null || status === undefined
+          ? 0
+          : Math.max(0, (status.currentTurn ?? 0) - (status.updatedTurn ?? 0))
+        const runningNow = running === true || status?.running === true
         const statusLabel = status === null || status === undefined
-          ? (running === true ? t('leadStatusWorkingFirst') : t('leadStatusFirst'))
+          ? (runningNow ? t('leadStatusWorkingFirst') : t('leadStatusFirst'))
           : isCurrent
             ? t('leadStatusCurrent')
-            : t('leadStatusPrevious').replace('{turn}', String(status.updatedTurn))
+            : `${t('leadStatusPrevious').replace('{turn}', String(status.updatedTurn))}${staleTurns > 0 ? ` · ${t('leadStatusStale').replace('{count}', String(staleTurns))}` : ''}`
         const goalText = status?.goal ?? sessionGoal?.objective ?? ''
         const waitingFirst = status === null || status === undefined
-        const tone = running === true
+        const tone = runningNow
           ? (isCurrent ? 'live' : 'stale')
-          : isCurrent ? 'done' : 'idle'
+          : isCurrent ? 'done' : staleTurns > 0 ? 'stale' : 'idle'
+        const staleNote = staleTurns === 0
+          ? null
+          : h('p', { key: 'stale', className: 'atr-lp__hint atr-lp__hint--stale' }, runningNow
+            ? t('leadStatusStaleWorking')
+            : t('leadStatusStaleIdle').replace('{turn}', String(status.updatedTurn)))
         const statusCard = h('section', { key: 'status', className: 'atr-lp__status' }, [
           h('div', { key: 'meta', className: 'atr-lp__meta' }, [
             h('span', { key: 'dot', className: `atr-lp__dot atr-lp__dot--${tone}`, 'aria-hidden': true }),
@@ -4233,6 +4249,7 @@ window.__ModuleLoader__.load({
             className: goalText === '' ? 'atr-lp__goal atr-lp__goal--empty' : 'atr-lp__goal',
           }, goalText === '' ? t('leadStatusNoGoal') : goalText),
           waitingFirst && goalText === '' ? h('p', { key: 'hint', className: 'atr-lp__hint' }, t('leadStatusEmptyHint')) : null,
+          staleNote,
           status?.summary ? h('div', { key: 'summary', className: 'atr-lp__block' }, [
             h('span', { key: 'eyebrow', className: 'atr-lp__eyebrow' }, t('leadStatusUpdate')),
             h('p', { key: 'text', className: 'atr-lp__body' }, status.summary),

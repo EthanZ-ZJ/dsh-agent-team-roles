@@ -47,6 +47,16 @@ const statusState = z.strictObject({
 const viewOf = (state) => ('goal' in state.progress ? state.progress : null)
 const isPosition = (value) => Number.isSafeInteger(value) && value >= 0
 
+/** One-line reminder appended to the prompt while the current turn has no status update yet. */
+export function leadStatusReminder(progress) {
+  if (progress === null || progress === undefined) return ''
+  const current = progress.currentTurn
+  const updated = progress.updatedTurn
+  if (!Number.isSafeInteger(current) || !Number.isSafeInteger(updated)) return ''
+  if (updated >= current) return ''
+  return `Panel check: turn ${current} has no status update yet (last updated in turn ${updated}). Call update_lead_status before you finish this turn.`
+}
+
 export const leadStatusPrompt = [
   '### Team Lead status and decision panel',
   '',

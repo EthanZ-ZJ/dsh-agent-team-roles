@@ -333,6 +333,23 @@ test('a continued question answers through the Remote and reports stale state', 
   assert.match(panel.view.nodes.map(textOf).join(' '), /no longer take this answer/)
 })
 
+test('the panel marks a status that a finished turn never refreshed', async () => {
+  const panel = await mount()
+  const Body = panel.bodies[0].component
+  const props = bodyProps()
+  props.useProjection = (key, selector) => selector(key === 'agentTeamLeadStatus'
+    ? { ...statusView, updatedTurn: 3, currentTurn: 5, running: false }
+    : { goal: null, agentPreset: 'team-lead', userQuestions: { timed: true, questions: { active: [], settled: [] } }, inbox: {} }[key])
+  props.useSessions = selector => selector({ byId: { root: { running: false } } })
+  await panel.view.settle(Body, props)
+  const text = panel.view.nodes.map(textOf).join(' ')
+  assert.match(text, /behind 2/)
+  assert.match(text, /without refreshing the panel/)
+  assert.match(text, /turn 3 content/)
+  const stale = panel.view.nodes.find(node => node.type === 'p' && node.props.className === 'atr-lp__hint atr-lp__hint--stale')
+  assert.ok(stale, 'stale note is rendered')
+})
+
 test('the waiting-on section lists external dependencies without an answer path', async () => {
   const panel = await mount()
   const Body = panel.bodies[0].component
