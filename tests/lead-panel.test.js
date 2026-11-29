@@ -163,6 +163,11 @@ test('the bundle registers a Lead-status tab type and its body seat', async () =
   assert.equal(panel.bodies.length, 1)
   assert.equal(panel.tabTypes[0].guide[0].id, 'lead-status')
   assert.equal(typeof panel.tabTypes[0].guide[0].icon, 'function', 'the guide card ships an icon')
+  await panel.view.settle(panel.tabTypes[0].guide[0].icon, { size: 20 })
+  const glyph = panel.view.nodes.find(node => node.type === 'svg')
+  assert.ok(glyph, 'the guide glyph renders an svg')
+  assert.equal(glyph.props.stroke, '#8b5cf6')
+  assert.ok(panel.view.nodes.some(node => node.type === 'rect'), 'the glyph is a clipboard, not the old gauge')
   assert.equal(panel.bodies[0].definition.key, 'dsh-agent-team-roles/team-lead-status')
 })
 

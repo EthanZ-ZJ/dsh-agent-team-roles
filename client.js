@@ -4446,23 +4446,28 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function LeadStatusIcon({ size = 16 }) {
+    function LeadStatusIcon({ size = 16, color = 'currentColor' }) {
       return h('svg', {
         width: size,
         height: size,
         viewBox: '0 0 24 24',
         fill: 'none',
-        stroke: 'currentColor',
-        strokeWidth: 1.8,
+        stroke: color,
+        strokeWidth: 1.7,
         strokeLinecap: 'round',
         strokeLinejoin: 'round',
         'aria-hidden': true,
       }, [
-        h('path', { key: 'a', d: 'M4 15a8 8 0 1 0 16 0' }),
-        h('path', { key: 'b', d: 'M12 13 16 8' }),
-        h('circle', { key: 'c', cx: 12, cy: 15, r: 1.4 }),
-        h('path', { key: 'd', d: 'M4 19h16' }),
+        h('rect', { key: 'a', x: 5, y: 4, width: 14, height: 17, rx: 2.2 }),
+        h('path', { key: 'b', d: 'M9 4V3.4A1.4 1.4 0 0 1 10.4 2h3.2A1.4 1.4 0 0 1 15 3.4V4' }),
+        h('path', { key: 'c', d: 'M8.6 11.2l1.7 1.7 3.1-3.4' }),
+        h('path', { key: 'd', d: 'M8.6 16.4h6.8' }),
       ])
+    }
+
+    /** Guide cards draw a colored glyph; the launcher keeps the inherited text tone. */
+    function LeadStatusGuideIcon(props) {
+      return h(LeadStatusIcon, { ...props, color: '#8b5cf6' })
     }
 
     /** Register the tab type and body; profiles without the right sidebar keep the rest working. */
@@ -4481,7 +4486,7 @@ window.__ModuleLoader__.load({
               order: 20,
               title: () => t('leadStatusTab'),
               description: () => t('leadStatusGuide'),
-              icon: LeadStatusIcon,
+              icon: LeadStatusGuideIcon,
             }],
           })
           let disposeBody
