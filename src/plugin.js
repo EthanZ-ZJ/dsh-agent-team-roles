@@ -1065,6 +1065,7 @@ export function apply(ctx, config) {
   // every interval. The pre-step hook also corrects any later turn cheaply.
   const wakeLedger = new WakeLedger()
   const nudgedTurns = new Set()
+  const realityInjectedTurn = new Map()
 
   /** Ask a Lead that asked in chat to re-ask through the question tool. */
   function nudgeChatQuestion(agent) {
@@ -1160,10 +1161,16 @@ export function apply(ctx, config) {
     const decision = await next()
     if (decision.kind !== 'enter') return decision
     if (handshake) return { ...decision, messages: [] }
+    if (issues.length === 0) {
+      realityInjectedTurn.delete(agent.id)
+      return decision
+    }
+    if (realityInjectedTurn.get(agent.id) === turn) return decision
+    realityInjectedTurn.set(agent.id, turn)
     const marker = 'Reality check from the host:'
     const alreadyChecked = decision.messages.some((message) => Array.isArray(message?.content)
       && message.content.some((block) => block?.type === 'text' && typeof block.text === 'string' && block.text.includes(marker)))
-    if (issues.length === 0 || alreadyChecked) return decision
+    if (alreadyChecked) return decision
     return {
       ...decision,
       messages: [
