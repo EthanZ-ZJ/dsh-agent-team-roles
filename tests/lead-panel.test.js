@@ -333,6 +333,20 @@ test('a continued question answers through the Remote and reports stale state', 
   assert.match(panel.view.nodes.map(textOf).join(' '), /no longer take this answer/)
 })
 
+test('internal turns between user rounds do not mark the panel stale', async () => {
+  const panel = await mount()
+  const Body = panel.bodies[0].component
+  const props = bodyProps()
+  props.useProjection = (key, selector) => selector(key === 'agentTeamLeadStatus'
+    ? { ...statusView, updatedTurn: 3, currentTurn: 6, updatedUserTurn: 2, currentUserTurn: 2, running: false }
+    : { goal: null, agentPreset: 'team-lead', userQuestions: { timed: true, questions: { active: [], settled: [] } }, inbox: {} }[key])
+  props.useSessions = selector => selector({ byId: { root: { running: false } } })
+  await panel.view.settle(Body, props)
+  const text = panel.view.nodes.map(textOf).join(' ')
+  assert.doesNotMatch(text, /behind/)
+  assert.doesNotMatch(text, /without refreshing the panel/)
+})
+
 test('the panel marks a status that a finished turn never refreshed', async () => {
   const panel = await mount()
   const Body = panel.bodies[0].component

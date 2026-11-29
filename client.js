@@ -4219,9 +4219,13 @@ window.__ModuleLoader__.load({
           ? ''
           : new Date(status.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         const isCurrent = status !== null && status !== undefined && status.currentTurn > 0 && status.updatedTurn === status.currentTurn
+        const userTurnGap = status !== null && status !== undefined
+          && Number.isSafeInteger(status.currentUserTurn) && Number.isSafeInteger(status.updatedUserTurn)
         const staleTurns = status === null || status === undefined
           ? 0
-          : Math.max(0, (status.currentTurn ?? 0) - (status.updatedTurn ?? 0))
+          : userTurnGap
+            ? Math.max(0, status.currentUserTurn - status.updatedUserTurn)
+            : Math.max(0, (status.currentTurn ?? 0) - (status.updatedTurn ?? 0))
         const runningNow = running === true || status?.running === true
         const statusLabel = status === null || status === undefined
           ? (runningNow ? t('leadStatusWorkingFirst') : t('leadStatusFirst'))

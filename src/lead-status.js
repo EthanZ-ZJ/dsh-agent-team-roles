@@ -27,14 +27,16 @@ const argsSchema = z.strictObject({
 })
 const resultSchema = statusFields.extend({ kind: z.literal(STATUS_KIND) })
 const position = z.number().int().nonnegative()
-const boundary = z.strictObject({ currentTurn: position, running: z.boolean() })
+const boundary = z.strictObject({ currentTurn: position, running: z.boolean(), currentUserTurn: position.optional() })
 const statusView = statusFields.extend({
   ...boundary.shape,
   updatedAt: position,
   updatedTurn: position,
+  updatedUserTurn: position.optional(),
 })
 const statusState = z.strictObject({
   inheritedEventCount: position,
+  userTurns: position.optional(),
   progress: z.union([statusView, boundary]),
   lastUpdateCallSeq: position.nullable(),
   pending: z.array(z.strictObject({
@@ -47,9 +49,15 @@ const statusState = z.strictObject({
 const viewOf = (state) => ('goal' in state.progress ? state.progress : null)
 const isPosition = (value) => Number.isSafeInteger(value) && value >= 0
 
-/** One-line reminder appended to the prompt while the current turn has no status update yet. */
+/** One-line reminder appended to the prompt while the current user round has no status update yet. */
 export function leadStatusReminder(progress) {
   if (progress === null || progress === undefined) return ''
+  const currentUserTurn = progress.currentUserTurn
+  const updatedUserTurn = progress.updatedUserTurn
+  if (Number.isSafeInteger(currentUserTurn) && Number.isSafeInteger(updatedUserTurn)) {
+    if (updatedUserTurn >= currentUserTurn) return ''
+    return `Panel check: the user's round ${currentUserTurn} has no status update yet (last updated in round ${updatedUserTurn}). Call update_lead_status before you finish this turn.`
+  }
   const current = progress.currentTurn
   const updated = progress.updatedTurn
   if (!Number.isSafeInteger(current) || !Number.isSafeInteger(updated)) return ''
@@ -153,16 +161,25 @@ function parseJson(schema, text) {
 
 function apply(state, event) {
   if (event.seq < state.inheritedEventCount) return state
+  const userTurns = state.userTurns ?? 0
   const { progress, pending } = state
+  if (event.type === 'user/message' && event.data?.source?.kind === 'user') {
+    const nextUserTurns = userTurns + 1
+    return {
+      ...state,
+      userTurns: nextUserTurns,
+      progress: { ...progress, currentUserTurn: nextUserTurns },
+    }
+  }
   const turn = event.data?.turn
   if (!isPosition(turn)) return state
   switch (event.type) {
     case 'turn/start':
       if (turn <= progress.currentTurn) return state
-      return { ...state, progress: { ...progress, currentTurn: turn, running: true }, pending: [] }
+      return { ...state, progress: { ...progress, currentTurn: turn, running: true, currentUserTurn: userTurns }, pending: [] }
     case 'turn/end':
       if (turn < progress.currentTurn || (turn === progress.currentTurn && !progress.running)) return state
-      return { ...state, progress: { ...progress, currentTurn: turn, running: false }, pending: [] }
+      return { ...state, progress: { ...progress, currentTurn: turn, running: false, currentUserTurn: userTurns }, pending: [] }
     case 'tool/call': {
       if (!progress.running || turn !== progress.currentTurn || event.data.name !== LEAD_STATUS_TOOL) return state
       const { callId, step } = event.data
@@ -189,7 +206,15 @@ function apply(state, event) {
       return {
         ...settled,
         lastUpdateCallSeq: call.seq,
-        progress: { ...call.fields, updatedAt: event.time, updatedTurn: turn, currentTurn: turn, running: true },
+        progress: {
+          ...call.fields,
+          updatedAt: event.time,
+          updatedTurn: turn,
+          updatedUserTurn: userTurns,
+          currentTurn: turn,
+          currentUserTurn: userTurns,
+          running: true,
+        },
       }
     }
     default:
@@ -200,11 +225,12 @@ function apply(state, event) {
 /** Complete, detail-only session view. Forks do not inherit the source Lead’s status. */
 export const leadStatusProjection = {
   key: 'agentTeamLeadStatus',
-  stateVersion: 1,
+  stateVersion: 2,
   stateSchema: statusState,
   init: (_header, inheritedEventCount) => ({
     inheritedEventCount,
-    progress: { currentTurn: 0, running: false },
+    userTurns: 0,
+    progress: { currentTurn: 0, running: false, currentUserTurn: 0 },
     lastUpdateCallSeq: null,
     pending: [],
   }),

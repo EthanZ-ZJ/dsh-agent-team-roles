@@ -76,6 +76,38 @@ test('the guidance teaches both panel tools and the tradeoff format', () => {
   assert.match(leadStatusPrompt, /decision card/)
 })
 
+function userMessage(seq, turn) {
+  return {
+    type: 'user/message',
+    seq,
+    time: 1500 + seq,
+    data: { turn, source: { kind: 'user' }, content: [{ type: 'text', text: 'go on' }] },
+  }
+}
+
+test('internal dispatch turns do not age the status; only user rounds do', () => {
+  const args = { goal: 'Ship it', summary: 'Done one round.', next: '' }
+  let state = fold([
+    turnStart(1, 1),
+    userMessage(2, 1),
+    statusCall(3, 1, 1, 'call-1', args),
+    statusResult(4, 3, 1, 1, 'call-1', { kind: 'agent-team-lead-status', ...args }),
+    turnEnd(5, 1),
+    turnStart(6, 2),
+    turnEnd(7, 2),
+    turnStart(8, 3),
+    turnEnd(9, 3),
+  ])
+  assert.equal(view(state).updatedUserTurn, 1)
+  assert.equal(view(state).currentUserTurn, 1)
+  assert.equal(leadStatusReminder(view(state)), '')
+
+  state = leadStatusProjection.apply(state, userMessage(10, 4))
+  assert.equal(view(state).currentUserTurn, 2)
+  assert.equal(view(state).updatedUserTurn, 1)
+  assert.match(leadStatusReminder(view(state)), /round 2 has no status update yet/)
+})
+
 test('a stale turn gets a prompt reminder until the status commits', () => {
   assert.match(leadStatusReminder({ currentTurn: 4, updatedTurn: 3 }), /turn 4 has no status update yet/)
   assert.equal(leadStatusReminder({ currentTurn: 4, updatedTurn: 4 }), '')
