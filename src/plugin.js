@@ -1171,6 +1171,27 @@ export function apply(ctx, config) {
     try {
       await snapshots.ready
       reconcileAgent(agent)
+      // A freshly activated member can reach its first model request before the
+      // Team membership or the root's preset resolves. Without the wait, the
+      // first header lacks the role's tools (including write_design_mockup) and
+      // the member answers before installation. Only members of a Team Lead
+      // parent wait, and the window is bounded.
+      const header = agent.session?.header
+      const parentId = header?.parentSession
+      const parent = parentId === undefined
+        ? undefined
+        : ctx.agents.list().find((candidate) => candidate.id === parentId || candidate.session?.id === parentId)
+      const memberOfLead = header?.origin === 'subagent' && parent?.session?.header?.agentPreset === 'team-lead'
+      const stillPending = () => desiredInstallMode(agent) === 'defer'
+        || (memberOfLead && desiredInstallMode(agent) === 'none')
+      if (stillPending()) {
+        const deadline = Date.now() + 3000
+        while (Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 50))
+          reconcileAgent(agent)
+          if (!stillPending()) break
+        }
+      }
     } catch (error) {
       ctx.logger?.warn(`[agent-team-roles] cannot install on agent ${agent.id} at pre-step: ${error.message}`)
     }
