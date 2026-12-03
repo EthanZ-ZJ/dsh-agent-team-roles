@@ -26,6 +26,7 @@ import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatu
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './reality-check.js'
 import { asksUserInChat, chatQuestionNudge, lastAssistantText, newestCompletedTurn } from './chat-questions.js'
+import { createDesignMockupTool, DESIGN_MOCKUP_TOOL, PM_DESIGN_GUIDANCE } from './design-mockup.js'
 import { asksWithTimeout, createPanelQuestionTool, panelAnswerMessage, PANEL_QUESTION_TOOL, panelQuestionProjection, parsePanelAnswer } from './panel-questions.js'
 import {
   SELF_SERVICE_TOOLS,
@@ -131,11 +132,15 @@ function leadRealityIssues(ctx, agent) {
 }
 
 /** Policy for native members with a custom role allow-list, including old saved roles. */
+/** The PM's single writable-file tool, beyond the role's ordinary read-only surface. */
+export const PM_DESIGN_TOOLS = [DESIGN_MOCKUP_TOOL]
+
 export function nativeMemberAllowList(roleId, configuredTools) {
   return new Set([
     ...configuredTools,
     ...IMPLICIT_MEMBER_TOOLS,
     ...(roleId === 'tse' ? TSE_BROWSER_TOOLS : []),
+    ...(roleId === 'pm' ? PM_DESIGN_TOOLS : []),
   ])
 }
 
@@ -144,6 +149,21 @@ const TSE_BROWSER_GUIDANCE = [
   '网页交互验收用 agent-desktop，不用 web_fetch 的内容代替实际操作。先用 desktop_skills_get 阅读 desktop 与 platform；仅打开任务指定的本地、预发或获准测试页面，用测试账号和数据。用 list_windows、snapshot、find 定位浏览器及控件，操作后重新读取页面，记录实际结果与证据。',
   '如果没有测试 URL、MCP 工具不可见、宿主拒绝操作，或页面无法验证，标记未验证并向 Lead 报告阻塞；不绕过权限，不操作生产数据。',
 ].join('\n')
+
+/** Workspace root of one member, falling back to its Team root and the process. */
+function workspaceRootOf(agent, root) {
+  const cwdOf = (candidate) => {
+    try {
+      const cwd = candidate?.session?.header?.cwd
+        ?? candidate?.session?.header?.workingDirectory
+        ?? candidate?.header?.cwd
+      return typeof cwd === 'string' && cwd !== '' ? cwd : undefined
+    } catch {
+      return undefined
+    }
+  }
+  return cwdOf(agent) ?? cwdOf(root) ?? process.cwd()
+}
 
 /** Tool names a managed member always keeps, even under a custom policy. */
 export const IMPLICIT_MEMBER_TOOLS = [
@@ -2083,7 +2103,10 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
         rulesText: ruleStore.render(roleId, membership.root.id),
         target: membership.name,
       })
-      return roleId === 'tse' ? `${persona}\n\n${TSE_BROWSER_GUIDANCE}` : persona
+      const guidance = roleId === 'tse'
+        ? `\n\n${TSE_BROWSER_GUIDANCE}`
+        : roleId === 'pm' ? `\n\n${PM_DESIGN_GUIDANCE}` : ''
+      return guidance === '' ? persona : `${persona}${guidance}`
     },
   }))
 
@@ -2109,6 +2132,18 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
   }))
 
   for (const definition of tools.member) register(scoped.tools.register(definition))
+  // The PM is read-only apart from one fixed design-mockup file. The tool takes
+  // HTML only, so this is the whole write surface; the guard below is a
+  // backstop in case the role configuration ever gains generic write tools.
+  if (roleId === 'pm') {
+    const workspaceRoot = workspaceRootOf(agent, membership.root)
+    register(scoped.tools.register(createDesignMockupTool({ workspaceRoot })))
+    register(scoped.tools.guard((exec) => {
+      if (!teamPresetActive(membership.root, ctx)) return undefined
+      if (exec.name !== 'write' && exec.name !== 'edit') return undefined
+      return 'Role "pm" cannot write files directly. Use write_design_mockup for the design mockup and hand implementation files to DEV.'
+    }))
+  }
   register(scoped.tools.guard((exec) => {
     if (exec.name !== 'spawn_teammate') return undefined
     if (!teamPresetActive(membership.root, ctx)) return undefined

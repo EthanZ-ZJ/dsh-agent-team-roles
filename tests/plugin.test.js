@@ -20,6 +20,19 @@ test('legacy TSE allow-lists gain browser acceptance tools without granting them
   assert.deepEqual(configured, ['read', 'pwsh'])
 })
 
+test('the PM allow-list gains only the fixed design-mockup tool', () => {
+  const configured = ['read', 'glob', 'grep', 'send_message', 'skill']
+  const pm = nativeMemberAllowList('pm', configured)
+  assert.ok(pm.has('write_design_mockup'))
+  assert.ok(!pm.has('write'))
+  assert.ok(!pm.has('edit'))
+  assert.ok(!pm.has('pwsh'))
+  for (const role of ['dev', 'se', 'cr', 'tse', 'cicd']) {
+    assert.ok(!nativeMemberAllowList(role, configured).has('write_design_mockup'), role)
+  }
+})
+
+
 test('role config schema preserves fallback effort and defaults it independently', () => {
   const { roles } = Config({ roles: [
     { id: 'dev', reasoningEffort: 'high', fallbackReasoningEffort: 'low' },
