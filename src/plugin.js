@@ -1679,6 +1679,20 @@ export function apply(ctx, config) {
     scope.effect(() => scope.webServer.register(memberModelsRoute(listMemberRoots)), 'agent-team-roles:member-models-route')
     scope.effect(() => scope.webServer.register(gatesRoute(listGateView)), 'agent-team-roles:gates-view-route')
     scope.effect(() => scope.webServer.register(roleCatalogRoute(() => roleStore.list())), 'agent-team-roles:role-catalog-route')
+    // Build probe: which code the running host actually loaded. Only exists in
+    // builds with the UI demo workspace; answers with the running tool set.
+    scope.effect(() => scope.webServer.register({
+      kind: 'exact',
+      path: '/agent-team-roles/build-info',
+      resource: async () => new Response(JSON.stringify({
+        name: 'dsh-agent-team-roles',
+        version: '0.1.3',
+        pmTools: ['write_ui_demo', 'list_ui_demos'],
+      }), {
+        status: 200,
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+      }),
+    }), 'agent-team-roles:build-info-route')
     // The sidebar compares the Lead's assumed teammates with this live roster.
     scope.effect(() => scope.webServer.register({
       kind: 'exact',
