@@ -290,7 +290,7 @@ export const Config = z.object({
     .description('Gate ids manually disabled from /team-gates.'),
   autoFallback: z.boolean().default(true).volatile()
     .description('Automatically switch a member to its role fallback route when its model request fails terminally (for example quota exhausted).'),
-  realityCheck: z.boolean().default(true).volatile()
+  realityCheck: z.boolean().default(false).volatile()
     .description('Routine team-status checks: inject one reality check per Lead turn, run the stale-teammate watchdog, and surface member issues in the Lead status panel; off disables all of them.'),
   // Deprecated persisted fields. Accepted for compatibility; never read or written by this plugin.
   gateParseRequest: z.object({
