@@ -26,7 +26,7 @@ import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatu
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './reality-check.js'
 import { asksUserInChat, chatQuestionNudge, lastAssistantText, newestCompletedTurn } from './chat-questions.js'
-import { createUiDemoTools, PM_DESIGN_GUIDANCE, UI_DEMO_LIST_TOOL, UI_DEMO_TOOL } from './ui-demo.js'
+import { createUiDemoTools, PM_DESIGN_GUIDANCE, resolveWorkspaceRoot, UI_DEMO_LIST_TOOL, UI_DEMO_TOOL } from './ui-demo.js'
 import { asksWithTimeout, createPanelQuestionTool, panelAnswerMessage, PANEL_QUESTION_TOOL, panelQuestionProjection, parsePanelAnswer } from './panel-questions.js'
 import {
   SELF_SERVICE_TOOLS,
@@ -149,21 +149,6 @@ const TSE_BROWSER_GUIDANCE = [
   '网页交互验收用 agent-desktop，不用 web_fetch 的内容代替实际操作。先用 desktop_skills_get 阅读 desktop 与 platform；仅打开任务指定的本地、预发或获准测试页面，用测试账号和数据。用 list_windows、snapshot、find 定位浏览器及控件，操作后重新读取页面，记录实际结果与证据。',
   '如果没有测试 URL、MCP 工具不可见、宿主拒绝操作，或页面无法验证，标记未验证并向 Lead 报告阻塞；不绕过权限，不操作生产数据。',
 ].join('\n')
-
-/** Workspace root of one member, falling back to its Team root and the process. */
-function workspaceRootOf(agent, root) {
-  const cwdOf = (candidate) => {
-    try {
-      const cwd = candidate?.session?.header?.cwd
-        ?? candidate?.session?.header?.workingDirectory
-        ?? candidate?.header?.cwd
-      return typeof cwd === 'string' && cwd !== '' ? cwd : undefined
-    } catch {
-      return undefined
-    }
-  }
-  return cwdOf(agent) ?? cwdOf(root) ?? process.cwd()
-}
 
 /** Tool names a managed member always keeps, even under a custom policy. */
 export const IMPLICIT_MEMBER_TOOLS = [
@@ -1680,13 +1665,21 @@ export function apply(ctx, config) {
     scope.effect(() => scope.webServer.register(gatesRoute(listGateView)), 'agent-team-roles:gates-view-route')
     scope.effect(() => scope.webServer.register(roleCatalogRoute(() => roleStore.list())), 'agent-team-roles:role-catalog-route')
     // Build probe: which code the running host actually loaded. Only exists in
-    // builds with the UI demo workspace; answers with the running tool set.
+    // builds with the UI demo workspace; answers with the running tool set and
+    // the version read from this module's own package.json.
+    const pkgInfo = (() => {
+      try {
+        return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+      } catch {
+        return { name: 'dsh-agent-team-roles', version: 'unknown' }
+      }
+    })()
     scope.effect(() => scope.webServer.register({
       kind: 'exact',
       path: '/agent-team-roles/build-info',
       resource: async () => new Response(JSON.stringify({
-        name: 'dsh-agent-team-roles',
-        version: '0.1.3',
+        name: pkgInfo.name,
+        version: pkgInfo.version,
         pmTools: ['write_ui_demo', 'list_ui_demos'],
       }), {
         status: 200,
@@ -2171,9 +2164,16 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
   // relative paths only and stay inside design/demos/; the guard below is a
   // backstop in case the role configuration ever gains generic write tools.
   if (roleId === 'pm') {
-    const workspaceRoot = workspaceRootOf(agent, membership.root)
-    for (const definition of createUiDemoTools({ workspaceRoot })) {
-      register(scoped.tools.register(definition))
+    // The demo root is anchored to the Team workspace: the Team root session's
+    // cwd, never the host process directory. Without a resolvable workspace
+    // the PM simply gets no write surface.
+    const workspaceRoot = resolveWorkspaceRoot(membership.root, agent)
+    if (workspaceRoot === undefined) {
+      ctxWarn(agent, 'role "pm": no resolvable Team workspace root; ui-demo tools not installed, the PM stays read-only.')
+    } else {
+      for (const definition of createUiDemoTools({ workspaceRoot })) {
+        register(scoped.tools.register(definition))
+      }
     }
     register(scoped.tools.guard((exec) => {
       if (!teamPresetActive(membership.root, ctx)) return undefined

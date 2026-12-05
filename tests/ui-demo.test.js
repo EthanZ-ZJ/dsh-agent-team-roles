@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
 import {
+  resolveWorkspaceRoot,
   UI_DEMO_LIMIT,
   UI_DEMO_LIST_TOOL,
   UI_DEMO_ROOT_REL,
@@ -117,6 +118,39 @@ test('the list caps entries at 100 while total keeps counting', async () => {
   const { demos, total } = await list.execute()
   assert.equal(total, 103)
   assert.equal(demos.length, 100)
+})
+
+test('resolveWorkspaceRoot prefers the Team root and never falls back to the process', () => {
+  const root = { session: { header: { cwd: 'D:/team/root' } } }
+  const agent = { session: { header: { cwd: 'D:/team/member' } } }
+  assert.equal(resolveWorkspaceRoot(root, agent), 'D:/team/root')
+  assert.equal(resolveWorkspaceRoot(undefined, agent), 'D:/team/member')
+  assert.equal(resolveWorkspaceRoot({ session: { header: {} } }, { session: { header: { workingDirectory: 'D:/wd' } } }), 'D:/wd')
+  assert.equal(resolveWorkspaceRoot({ session: { header: { cwd: '' } } }, undefined), undefined)
+  assert.equal(resolveWorkspaceRoot(undefined, undefined), undefined)
+})
+
+test('a symlinked demo root refuses writes and lists nothing', async (t) => {
+  const outside = await mkdtemp(path.join(tmpdir(), 'dsh-ui-demo-outside-'))
+  const workspace = await mkdtemp(path.join(tmpdir(), 'dsh-ui-demo-ws-'))
+  try {
+    await symlink(outside, path.join(workspace, 'design'), 'junction')
+  } catch (error) {
+    await rm(outside, { recursive: true, force: true })
+    await rm(workspace, { recursive: true, force: true })
+    if (error.code === 'EPERM' || error.code === 'ENOENT') return t.skip('symlinks unavailable on this host')
+    throw error
+  }
+  try {
+    const [write, list] = createUiDemoTools({ workspaceRoot: workspace })
+    await assert.rejects(write.execute({ path: 'a.html', content: '<p>x</p>' }), /not a real directory/)
+    assert.deepEqual(await list.execute(), { demos: [], total: 0 })
+  } finally {
+    // Remove the link itself first so rm never follows it into `outside`.
+    await rm(path.join(workspace, 'design'), { force: true }).catch(() => {})
+    await rm(outside, { recursive: true, force: true })
+    await rm(workspace, { recursive: true, force: true })
+  }
 })
 
 test('tool definitions expose schemas for the harness', async () => {

@@ -12,7 +12,7 @@
  * data — so the demo folder opens in the workbench as-is.
  */
 
-import { mkdir, readdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 export const UI_DEMO_TOOL = 'write_ui_demo'
@@ -35,9 +35,39 @@ const RESERVED = new Set([
 const EXTENSION_LIST = [...EXTENSIONS].join(' ')
 const DEMO_LIST_CAP = 100
 
+/**
+ * The demo root's real on-disk location when it is exactly
+ * `<real workspace>/design/demos`; undefined when it does not exist or is a
+ * symlink pointing somewhere else. `path.resolve` alone would follow links.
+ */
+async function realDemoRoot(workspaceRoot) {
+  const workspaceReal = await realpath(path.resolve(workspaceRoot))
+  const rootReal = await realpath(uiDemoRoot(workspaceRoot))
+  return rootReal === path.join(workspaceReal, ...UI_DEMO_ROOT_REL.split(path.sep)) ? rootReal : undefined
+}
+
 /** Absolute demo root for one workspace root. */
 export function uiDemoRoot(workspaceRoot) {
   return path.join(path.resolve(workspaceRoot), UI_DEMO_ROOT_REL)
+}
+
+/**
+ * The Team workspace root: the Team root session's cwd, falling back to the
+ * member's own. Never the host process directory — when neither session
+ * exposes a cwd the caller must not install any write surface.
+ */
+export function resolveWorkspaceRoot(root, agent) {
+  const cwdOf = (candidate) => {
+    try {
+      const cwd = candidate?.session?.header?.cwd
+        ?? candidate?.session?.header?.workingDirectory
+        ?? candidate?.header?.cwd
+      return typeof cwd === 'string' && cwd !== '' ? cwd : undefined
+    } catch {
+      return undefined
+    }
+  }
+  return cwdOf(root) ?? cwdOf(agent)
 }
 
 /**
@@ -194,6 +224,17 @@ export function createUiDemoTools({ workspaceRoot }) {
       if (target.error) throw new Error(target.error)
       try {
         await mkdir(path.dirname(target.path), { recursive: true })
+        // Containment: design/demos must be a real directory of the real
+        // workspace (a symlink pointing outside refuses the write), and the
+        // file's directory must resolve inside that real root.
+        const rootReal = await realDemoRoot(workspaceRoot)
+        if (rootReal === undefined) {
+          throw new Error(`${UI_DEMO_ROOT_REL} is not a real directory of the workspace; refusing to write outside it.`)
+        }
+        const dirReal = await realpath(path.dirname(target.path))
+        if (dirReal !== rootReal && !dirReal.startsWith(rootReal + path.sep)) {
+          throw new Error('path must stay inside design/demos/.')
+        }
         await writeFile(target.path, content, 'utf8')
       } catch (error) {
         throw new Error(`cannot write the ui demo ${target.path}: ${error instanceof Error ? error.message : String(error)}`)
@@ -209,7 +250,10 @@ export function createUiDemoTools({ workspaceRoot }) {
     parameters: { type: 'object' },
     output: { schema: LIST_OUTPUT, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     async execute() {
-      return await scanDemos(root)
+      // A demo root that is not a real workspace directory lists nothing.
+      const rootReal = await realDemoRoot(workspaceRoot).catch(() => undefined)
+      if (rootReal === undefined) return { demos: [], total: 0 }
+      return await scanDemos(rootReal)
     },
   }
   return [writeTool, listTool]
