@@ -26,7 +26,7 @@ import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatu
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './reality-check.js'
 import { asksUserInChat, chatQuestionNudge, lastAssistantText, newestCompletedTurn } from './chat-questions.js'
-import { createDesignMockupTool, DESIGN_MOCKUP_TOOL, PM_DESIGN_GUIDANCE } from './design-mockup.js'
+import { createUiDemoTools, PM_DESIGN_GUIDANCE, UI_DEMO_LIST_TOOL, UI_DEMO_TOOL } from './ui-demo.js'
 import { asksWithTimeout, createPanelQuestionTool, panelAnswerMessage, PANEL_QUESTION_TOOL, panelQuestionProjection, parsePanelAnswer } from './panel-questions.js'
 import {
   SELF_SERVICE_TOOLS,
@@ -132,8 +132,8 @@ function leadRealityIssues(ctx, agent) {
 }
 
 /** Policy for native members with a custom role allow-list, including old saved roles. */
-/** The PM's single writable-file tool, beyond the role's ordinary read-only surface. */
-export const PM_DESIGN_TOOLS = [DESIGN_MOCKUP_TOOL]
+/** The PM's UI-demo tools, beyond the role's ordinary read-only surface. */
+export const PM_DESIGN_TOOLS = [UI_DEMO_TOOL, UI_DEMO_LIST_TOOL]
 
 export function nativeMemberAllowList(roleId, configuredTools) {
   return new Set([
@@ -1173,7 +1173,7 @@ export function apply(ctx, config) {
       reconcileAgent(agent)
       // A freshly activated member can reach its first model request before the
       // Team membership or the root's preset resolves. Without the wait, the
-      // first header lacks the role's tools (including write_design_mockup) and
+      // first header lacks the role's tools (including the PM's ui-demo tools) and
       // the member answers before installation. Only members of a Team Lead
       // parent wait, and the window is bounded.
       const header = agent.session?.header
@@ -2153,16 +2153,18 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
   }))
 
   for (const definition of tools.member) register(scoped.tools.register(definition))
-  // The PM is read-only apart from one fixed design-mockup file. The tool takes
-  // HTML only, so this is the whole write surface; the guard below is a
+  // The PM is read-only apart from the UI demo workspace. The tools take
+  // relative paths only and stay inside design/demos/; the guard below is a
   // backstop in case the role configuration ever gains generic write tools.
   if (roleId === 'pm') {
     const workspaceRoot = workspaceRootOf(agent, membership.root)
-    register(scoped.tools.register(createDesignMockupTool({ workspaceRoot })))
+    for (const definition of createUiDemoTools({ workspaceRoot })) {
+      register(scoped.tools.register(definition))
+    }
     register(scoped.tools.guard((exec) => {
       if (!teamPresetActive(membership.root, ctx)) return undefined
       if (exec.name !== 'write' && exec.name !== 'edit') return undefined
-      return 'Role "pm" cannot write files directly. Use write_design_mockup for the design mockup and hand implementation files to DEV.'
+      return 'Role "pm" cannot write files directly. Use write_ui_demo for UI demo files and hand implementation files to DEV.'
     }))
   }
   register(scoped.tools.guard((exec) => {
