@@ -1683,6 +1683,42 @@ export function apply(ctx, config) {
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
       }),
     }), 'agent-team-roles:build-info-route')
+    // Live membership diagnostics: one row per live agent with its session
+    // linkage, the resolved install mode, and the raw subagents.rootOf error.
+    scope.effect(() => scope.webServer.register({
+      kind: 'exact',
+      path: '/agent-team-roles/diag',
+      resource: async () => {
+        const agents = ctx.agents.list().map((agent) => {
+          const header = agent.session?.header
+          let mode = 'unknown'
+          try {
+            mode = desiredInstallMode(agent)
+          } catch (error) {
+            mode = `threw: ${error instanceof Error ? error.message : String(error)}`
+          }
+          let rootError = ''
+          try {
+            ctx.get('subagents')?.rootOf?.(agent)
+          } catch (error) {
+            rootError = error instanceof Error ? error.message : String(error)
+          }
+          return {
+            agentId: agent.id,
+            sessionId: agent.session?.id,
+            origin: header?.origin,
+            preset: header?.agentPreset,
+            parentSession: header?.parentSession,
+            mode,
+            rootError,
+          }
+        })
+        return new Response(JSON.stringify({ version: UI_DEMO_VERSION, agents }), {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        })
+      },
+    }), 'agent-team-roles:diag-route')
     // The sidebar compares the Lead's assumed teammates with this live roster.
     scope.effect(() => scope.webServer.register({
       kind: 'exact',

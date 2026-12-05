@@ -71,19 +71,50 @@ function createTeamApi(ctx) {
     try {
       root = service.rootOf(agent)
     } catch {
-      return undefined
+      root = undefined
     }
-    if (root === undefined || root === null) return undefined
+    if (root === undefined || root === null) {
+      // Fallback: a member woken through a parked inbox can run its whole
+      // turn while the runtime owner registry never restores its activation,
+      // so rootOf throws "no active runtime owner" and the role surface is
+      // never installed. Resolve the root through the session header instead:
+      // a subagent of a live agent belongs to that agent's subagent tree.
+      root = headerRootOf(agent)
+      if (root === undefined) return undefined
+    }
     let names
     try {
       names = service.namesOf?.(agent)
     } catch {
       names = undefined
     }
-    const self = typeof names?.self === 'string' && names.self !== ''
+    let self = typeof names?.self === 'string' && names.self !== ''
       ? names.self
       : (root.id === agent.id ? 'lead' : String(agent.id))
+    if (self === String(agent.id)) {
+      // The durable roster knows the member's real name; prefer it over the
+      // raw id so personas and routing address the member the same way the
+      // Lead does.
+      const rows = rosterOf(root).rows
+      const hit = rows.find((row) => row.id === agent.session?.id || row.id === agent.id)
+      if (hit !== undefined && typeof hit.name === 'string' && hit.name !== '') self = hit.name
+    }
     return { role: root.id === agent.id ? 'lead' : 'teammate', root, name: self }
+  }
+
+  /** Root through the session header: a live parent of a subagent agent. */
+  function headerRootOf(agent) {
+    try {
+      const header = agent?.session?.header
+      if (header?.origin !== 'subagent' || typeof header?.parentSession !== 'string' || header.parentSession === '') return undefined
+      const list = typeof ctx?.agents?.list === 'function' ? ctx.agents.list() : []
+      const parent = list.find((candidate) => candidate?.id === header.parentSession
+        || candidate?.session?.id === header.parentSession)
+      if (parent === undefined || parent === agent || typeof parent.id !== 'string') return undefined
+      return parent
+    } catch {
+      return undefined
+    }
   }
 
   function rosterOf(root) {
