@@ -1678,6 +1678,8 @@ export function apply(ctx, config) {
         version: UI_DEMO_VERSION,
         pmTools: ['write_ui_demo', 'list_ui_demos'],
         realityCheck: config.realityCheck !== false,
+        realityCheckRaw: String(config.realityCheck),
+        realityCheckType: typeof config.realityCheck,
       }), {
         status: 200,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
