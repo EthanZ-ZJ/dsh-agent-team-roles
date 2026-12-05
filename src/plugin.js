@@ -290,6 +290,8 @@ export const Config = z.object({
     .description('Gate ids manually disabled from /team-gates.'),
   autoFallback: z.boolean().default(true).volatile()
     .description('Automatically switch a member to its role fallback route when its model request fails terminally (for example quota exhausted).'),
+  realityCheck: z.boolean().default(true).volatile()
+    .description('Routine team-status checks: inject one reality check per Lead turn, run the stale-teammate watchdog, and surface member issues in the Lead status panel; off disables all of them.'),
   // Deprecated persisted fields. Accepted for compatibility; never read or written by this plugin.
   gateParseRequest: z.object({
     nonce: z.string().default('').description('Client-minted request id; dedupes host work.'),
@@ -877,7 +879,7 @@ export function apply(ctx, config) {
               let text = leadStatusPrompt
               const reminder = leadStatusReminder(progress)
               if (reminder !== '') text = `${text}\n\n**${reminder}**`
-              const reality = realityCheckText(memberIssues(progress, leadMemberRows(ctx, agent)))
+              const reality = config.realityCheck === false ? '' : realityCheckText(memberIssues(progress, leadMemberRows(ctx, agent)))
               if (reality !== '') text = `${text}\n\n**${reality}**`
               return text
             },
@@ -1120,7 +1122,7 @@ export function apply(ctx, config) {
   }), 'agent-team-roles:chat-question-nudge')
 
   const sweepRealityChecks = () => {
-    if (!ready || stopped) return
+    if (!ready || stopped || config.realityCheck === false) return
     for (const agent of ctx.agents.list()) {
       try {
         if (agent?.status !== 'idle') continue
@@ -1183,7 +1185,7 @@ export function apply(ctx, config) {
     const leadMode = desiredInstallMode(agent) === 'lead'
     if (!leadMode || !Array.isArray(messages)) return next()
     const handshake = isHandshakeOnly(messages)
-    const issues = handshake ? [] : leadRealityIssues(ctx, agent)
+    const issues = handshake || config.realityCheck === false ? [] : leadRealityIssues(ctx, agent)
     const decision = await next()
     if (decision.kind !== 'enter') return decision
     if (handshake) return { ...decision, messages: [] }
@@ -1675,6 +1677,7 @@ export function apply(ctx, config) {
         name: 'dsh-agent-team-roles',
         version: UI_DEMO_VERSION,
         pmTools: ['write_ui_demo', 'list_ui_demos'],
+        realityCheck: config.realityCheck !== false,
       }), {
         status: 200,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
