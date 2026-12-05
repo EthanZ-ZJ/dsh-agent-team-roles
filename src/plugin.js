@@ -1678,7 +1678,7 @@ export function apply(ctx, config) {
         version: UI_DEMO_VERSION,
         pmTools: ['write_ui_demo', 'list_ui_demos'],
         realityCheck: config.realityCheck !== false,
-        realityCheckRaw: String(config.realityCheck),
+        realityCheckRaw: config.realityCheck,
         realityCheckType: typeof config.realityCheck,
       }), {
         status: 200,
