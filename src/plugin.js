@@ -26,7 +26,7 @@ import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatu
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './reality-check.js'
 import { asksUserInChat, chatQuestionNudge, lastAssistantText, newestCompletedTurn } from './chat-questions.js'
-import { createUiDemoTools, PM_DESIGN_GUIDANCE, resolveWorkspaceRoot, UI_DEMO_LIST_TOOL, UI_DEMO_TOOL } from './ui-demo.js'
+import { createUiDemoTools, PM_DESIGN_GUIDANCE, resolveWorkspaceRoot, UI_DEMO_LIST_TOOL, UI_DEMO_TOOL, UI_DEMO_VERSION } from './ui-demo.js'
 import { asksWithTimeout, createPanelQuestionTool, panelAnswerMessage, PANEL_QUESTION_TOOL, panelQuestionProjection, parsePanelAnswer } from './panel-questions.js'
 import {
   SELF_SERVICE_TOOLS,
@@ -1665,21 +1665,15 @@ export function apply(ctx, config) {
     scope.effect(() => scope.webServer.register(gatesRoute(listGateView)), 'agent-team-roles:gates-view-route')
     scope.effect(() => scope.webServer.register(roleCatalogRoute(() => roleStore.list())), 'agent-team-roles:role-catalog-route')
     // Build probe: which code the running host actually loaded. Only exists in
-    // builds with the UI demo workspace; answers with the running tool set and
-    // the version read from this module's own package.json.
-    const pkgInfo = (() => {
-      try {
-        return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-      } catch {
-        return { name: 'dsh-agent-team-roles', version: 'unknown' }
-      }
-    })()
+    // builds with the UI demo workspace; answers with the running tool set.
+    // The version comes from the ui-demo module because a hot-reloaded module
+    // cannot always read package.json relative to its import URL.
     scope.effect(() => scope.webServer.register({
       kind: 'exact',
       path: '/agent-team-roles/build-info',
       resource: async () => new Response(JSON.stringify({
-        name: pkgInfo.name,
-        version: pkgInfo.version,
+        name: 'dsh-agent-team-roles',
+        version: UI_DEMO_VERSION,
         pmTools: ['write_ui_demo', 'list_ui_demos'],
       }), {
         status: 200,
