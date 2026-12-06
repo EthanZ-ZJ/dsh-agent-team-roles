@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { apply, effectiveAgentPreset, isTeamLeadPreset, TEAM_LEAD_PRESET } from '../src/plugin.js'
+import { apply, effectiveAgentPreset, isTeamLeadPreset, parseKnownGlobalTools, TEAM_LEAD_PRESET } from '../src/plugin.js'
 
 process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'team-roles-preset-'))
 const skillDir = join(process.env.DSH_HOME, 'agent-team-roles', 'skills', 'dev')
@@ -688,4 +688,22 @@ test('masking off leaves the preset visibility untouched', async () => {
   assert.deepEqual(member.ctx.restrictions, [], 'the switch disables the mask')
   // The per-call guard still owns the policy.
   assert.ok(member.ctx.guards.length >= 3)
+})
+
+test('the host-reported global tool names are parsed from a restrict rejection', () => {
+  const error = new Error(
+    'tools.restrict() names unknown global tool "memory_recall", "wiki_search"; '
+    + 'known global tools: check_design, look_design, read_image, send_message, skill, team_task_create',
+  )
+  const known = parseKnownGlobalTools(error)
+  assert.ok(known instanceof Set)
+  for (const name of ['check_design', 'look_design', 'read_image', 'send_message', 'skill', 'team_task_create']) {
+    assert.ok(known.has(name), `${name} is parsed`)
+  }
+  assert.equal(known.has('memory_recall'), false, 'the unknown names are not treated as known')
+  // An empty registry reports the marker rather than a list.
+  assert.deepEqual([...parseKnownGlobalTools(new Error('known global tools: (none)'))], [])
+  // Any other failure shape yields undefined so callers leave visibility alone.
+  assert.equal(parseKnownGlobalTools(new Error('boom')), undefined)
+  assert.equal(parseKnownGlobalTools('not an error'), undefined)
 })

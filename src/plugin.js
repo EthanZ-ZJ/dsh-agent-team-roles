@@ -2270,6 +2270,25 @@ export function effectiveMemberRoute({ override, liveRole, frozen }) {
 }
 
 /** Install one member's role prompt, model route, tool policy, and skills. */
+/**
+ * Read the authoritative global-tool names out of a restrict() rejection.
+ *
+ * The host rejects an unknown or scope-local name with a message that ends in
+ * "known global tools: ...", which is the only complete list a plugin can get.
+ * @param error - the rejection from tools.restrict().
+ * @returns the known names, or undefined when the message is not that shape.
+ */
+export function parseKnownGlobalTools(error) {
+  const message = error instanceof Error ? error.message : String(error)
+  const match = /known global tools:\s*([\s\S]*)$/.exec(message)
+  if (match === null) return undefined
+  const raw = match[1].trim()
+  if (raw === '' || raw === '(none)') return new Set()
+  const names = raw.split(',')
+    .map((part) => part.trim().replace(/^"|"$/g, ''))
+    .filter((part) => part !== '')
+  return new Set(names)
+}
 function installMember({ agent, membership, scoped, register, tools, snapshots, ruleStore, roles, ctx, memberAgents, memberSkills, memberRouteOverrides, memberVisibility, maskVisibility }) {
   const snapshot = snapshots.get(membership.root.id, membership.name)
   // D7: Codex members are relay Agents for an external process. They keep only
@@ -2312,27 +2331,34 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
           const key = `${membership.root.id}:${membership.name}`
           memberVisibility.set(key, { roleId, allow: names, at: Date.now() })
         }
-        // Pre-filter against the names the registry actually knows before
-        // restricting: a scope-local or unknown name makes restrict() reject,
-        // and retrying with a partial subset can hide a tool the role was
-        // granted (send_message and the task board are the ones that matter).
-        // A mask that cannot be computed safely is skipped entirely.
-        const known = new Set()
-        try {
-          for (const definition of ctx.get('tools')?.definitions?.() ?? []) {
-            if (typeof definition?.name === 'string') known.add(definition.name)
-          }
-        } catch {
-          // No registry view: fall through with an empty set.
-        }
-        const usable = known.size > 0 ? allow.filter((name) => known.has(name)) : allow
-        if (usable.length > 0) {
+        // The mask must name only global tools, but there is no public call
+        // that lists them: tools.definitions() reports a partial view, and a
+        // partial allow-list silently hides granted tools (send_message and
+        // the task board were lost that way). restrict() itself rejects with
+        // the authoritative set in its message, so try the full allow-list
+        // and intersect only when the host tells us the real names.
+        let applied = false
+        if (allow.length > 0) {
           try {
-            register(scoped.tools.restrict({ allow: usable }))
-            publish(usable)
+            register(scoped.tools.restrict({ allow }))
+            publish(allow)
+            applied = true
           } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
-            ctxWarn(agent, `cannot mask tools for role ${roleId}: ${message}`)
+            const known = parseKnownGlobalTools(error)
+            const usable = known === undefined ? allow : allow.filter((name) => known.has(name))
+            if (known !== undefined && usable.length > 0) {
+              try {
+                register(scoped.tools.restrict({ allow: usable }))
+                publish(usable)
+                applied = true
+              } catch {
+                // Still rejected: leave visibility untouched.
+              }
+            }
+            if (!applied) {
+              const message = error instanceof Error ? error.message : String(error)
+              ctxWarn(agent, `cannot mask tools for role "${roleId}": ${message.slice(0, 200)}`)
+            }
           }
         }
       }
