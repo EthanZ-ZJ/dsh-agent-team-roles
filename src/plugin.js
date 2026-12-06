@@ -366,6 +366,10 @@ export function apply(ctx, config) {
   // Agent; the override is applied by installMember on the next activation,
   // which keeps the same session (and therefore the same context).
   const memberRouteOverrides = new Map()
+  // The effective global-tool visibility mask per live member, keyed like
+  // memberAgents. Recorded when a custom tool policy installs its restriction,
+  // so the diag route can report what a member actually receives.
+  const memberVisibility = new Map()
   // Live Lead Agent handles keyed by team root, for the member-model view.
   const leadAgents = new Map()
   // Current turn per Lead Agent: the workflow guard resets its per-turn budget
@@ -940,6 +944,7 @@ export function apply(ctx, config) {
           memberAgents,
           memberSkills,
           memberRouteOverrides,
+          memberVisibility,
         })
       }
     } catch (error) {
@@ -1744,7 +1749,16 @@ export function apply(ctx, config) {
             rootError,
           }
         })
-        return new Response(JSON.stringify({ version: UI_DEMO_VERSION, agents }), {
+        return new Response(JSON.stringify({
+          version: UI_DEMO_VERSION,
+          agents,
+          visibility: [...memberVisibility].map(([key, value]) => ({
+            member: key,
+            roleId: value.roleId,
+            allowCount: value.allow.length,
+            allow: value.allow,
+          })),
+        }), {
           status: 200,
           headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
         })
@@ -2149,7 +2163,7 @@ export function effectiveMemberRoute({ override, liveRole, frozen }) {
 }
 
 /** Install one member's role prompt, model route, tool policy, and skills. */
-function installMember({ agent, membership, scoped, register, tools, snapshots, ruleStore, roles, ctx, memberAgents, memberSkills, memberRouteOverrides }) {
+function installMember({ agent, membership, scoped, register, tools, snapshots, ruleStore, roles, ctx, memberAgents, memberSkills, memberRouteOverrides, memberVisibility }) {
   const snapshot = snapshots.get(membership.root.id, membership.name)
   // D7: Codex members are relay Agents for an external process. They keep only
   // codex_exec + collaboration tools, get the relay persona, and never register
@@ -2181,14 +2195,23 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
   if (visibilityRole.toolMode === 'custom') {
     const allow = [...new Set(nativeMemberAllowList(roleId, visibilityRole.tools))]
       .filter((name) => !scopeLocalNames.has(name))
+    const publish = (names) => {
+      if (memberVisibility === undefined) return
+      memberVisibility.set(`${membership.root.id}:${membership.name}`, { roleId, allow: names })
+      register(() => memberVisibility.delete(`${membership.root.id}:${membership.name}`))
+    }
     if (allow.length > 0) {
       try {
         register(scoped.tools.restrict({ allow }))
+        publish(allow)
       } catch {
         try {
           const known = new Set((ctx.get('tools')?.definitions?.() ?? []).map((definition) => definition?.name))
           const usable = allow.filter((name) => known.has(name))
-          if (usable.length > 0) register(scoped.tools.restrict({ allow: usable }))
+          if (usable.length > 0) {
+            register(scoped.tools.restrict({ allow: usable }))
+            publish(usable)
+          }
         } catch {
           // Visibility stays with the preset; the guard remains authoritative.
         }
