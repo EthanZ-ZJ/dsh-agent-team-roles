@@ -976,6 +976,7 @@ export function apply(ctx, config) {
   const boundRoots = new Set()
   const pendingBinds = new Map()
   const bindDiagnostics = []
+  const spawnDiagnostics = []
   const recordBind = (entry) => {
     bindDiagnostics.push({ at: Date.now(), ...entry })
     if (bindDiagnostics.length > 30) bindDiagnostics.shift()
@@ -1826,12 +1827,84 @@ export function apply(ctx, config) {
           bind: bindDiagnostics,
           pendingBinds: [...pendingBinds.keys()],
           boundRoots: [...boundRoots],
+          lastSpawn: spawnDiagnostics,
         }), {
           status: 200,
           headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
         })
       },
     }), 'agent-team-roles:diag-route')
+    // Spawn self-test: drive one member creation from the live Team Lead and
+    // report each phase with its duration, so a stalled activation names the
+    // phase instead of surfacing as an interrupted tool call.
+    scope.effect(() => scope.webServer.register({
+      kind: 'prefix',
+      path: '/agent-team-roles/diag-spawn',
+      resource: async (request) => {
+        if (request.method !== 'POST') {
+          return new Response(JSON.stringify({ error: 'method not allowed' }), {
+            status: 405, headers: { 'content-type': 'application/json' },
+          })
+        }
+        let roleId = 'pm'
+        try {
+          const body = await request.json()
+          if (typeof body?.roleId === 'string' && body.roleId !== '') roleId = body.roleId
+        } catch {
+          // Default role is enough for a self-test.
+        }
+        const lead = ctx.agents.list().find((candidate) => {
+          try {
+            return desiredInstallMode(candidate) === 'lead'
+          } catch {
+            return false
+          }
+        })
+        if (lead === undefined) {
+          return new Response(JSON.stringify({ error: 'no live Team Lead agent in this process' }), {
+            status: 409, headers: { 'content-type': 'application/json' },
+          })
+        }
+        const phases = []
+        spawnDiagnostics.length = 0
+        const startedAt = Date.now()
+        const mark = (phase, extra) => {
+          const row = { phase, ms: Date.now() - startedAt, ...extra }
+          phases.push(row)
+          spawnDiagnostics.push(row)
+        }
+        mark('lead-found', { leadId: lead.id, roleId })
+        let outcome
+        try {
+          const controller = new AbortController()
+          const timer = setTimeout(() => controller.abort(), 5000)
+          timer.unref?.()
+          mark('membership', {
+            mode: (() => { try { return desiredInstallMode(lead) } catch { return 'threw' } })(),
+            hasRoot: snapshots.hasRoot(lead.id),
+          })
+          const member = await spawnRoleMember({
+            ctx,
+            config,
+            snapshots,
+            roles: mergeRoles(readConfig(config, 'roles') ?? []),
+            caller: lead,
+            roleId,
+            prompt: '自检：只回一句话 PM 在线，不要调用工具。',
+            signal: controller.signal,
+          })
+          clearTimeout(timer)
+          mark('spawned', { target: member.target, reused: member.reused, taskSent: member.taskSent })
+          outcome = { ok: true, member }
+        } catch (error) {
+          mark('failed', { error: error instanceof Error ? error.message : String(error) })
+          outcome = { ok: false, error: error instanceof Error ? error.message : String(error) }
+        }
+        return new Response(JSON.stringify({ ...outcome, phases, totalMs: Date.now() - startedAt }), {
+          status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        })
+      },
+    }), 'agent-team-roles:diag-spawn-route')
     // The sidebar compares the Lead's assumed teammates with this live roster.
     scope.effect(() => scope.webServer.register({
       kind: 'exact',
