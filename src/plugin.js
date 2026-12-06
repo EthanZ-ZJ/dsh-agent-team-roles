@@ -136,8 +136,9 @@ function leadRealityIssues(ctx, agent) {
 export const PM_DESIGN_TOOLS = [UI_DEMO_TOOL, UI_DEMO_LIST_TOOL]
 
 export function nativeMemberAllowList(roleId, configuredTools) {
+  const configured = Array.isArray(configuredTools) ? configuredTools : []
   return new Set([
-    ...configuredTools,
+    ...configured,
     ...IMPLICIT_MEMBER_TOOLS,
     ...(roleId === 'tse' ? TSE_BROWSER_TOOLS : []),
     ...(roleId === 'pm' ? PM_DESIGN_TOOLS : []),
@@ -789,14 +790,14 @@ export function apply(ctx, config) {
       // A surface install failure must never escape: `agent/created` is a
       // serial host listener, so a throw here aborts member activation and
       // surfaces to the caller as an interrupted tool call.
-      recordBind({
-        label: 'reconcile',
-        agentId: agent?.id,
-        outcome: 'error',
-        error: error instanceof Error ? error.message : String(error),
-      })
+      const message = error instanceof Error ? error.message : String(error)
       try {
-        ctx.logger?.warn(`[agent-team-roles] cannot install the surface for agent ${agent?.id}: ${error instanceof Error ? error.message : String(error)}`)
+        recordBind({ label: 'reconcile', agentId: agent?.id, outcome: 'error', error: message })
+      } catch {
+        // The diagnostics buffer may not exist yet during early initialization.
+      }
+      try {
+        ctx.logger?.warn(`[agent-team-roles] cannot install the surface for agent ${agent?.id}: ${message}`)
       } catch {
         // Logging is best-effort inside a failure path.
       }
