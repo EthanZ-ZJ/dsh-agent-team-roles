@@ -47,6 +47,28 @@ async function writeJsonAtomic(file, value) {
   await fs.rename(temporary, file)
 }
 
+/**
+ * Find the source Session of a copied root log, scanning newest-first.
+ *
+ * session-copy appends one ignorable `session-copy/origin` event carrying the
+ * source root Session id; the newest marker wins (a copy of a copy points at
+ * its immediate source, whose registry is already complete).
+ *
+ * @param events - one Session log's events.
+ * @returns the source root Session id, or undefined.
+ */
+export function findCopySource(events) {
+  if (!Array.isArray(events)) return undefined
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]
+    if (event?.type !== 'session-copy/origin') continue
+    const source = event.data?.sourceSessionId
+    if (typeof source === 'string' && source !== '') return source
+    return undefined
+  }
+  return undefined
+}
+
 /** One member's frozen creation snapshot. */
 export class MemberSnapshots {
   constructor() {
@@ -89,6 +111,44 @@ export class MemberSnapshots {
   /** Read one member snapshot after the store has loaded. */
   get(rootSessionId, name) {
     return this.records.get(`${rootSessionId}\u0000${name}`)
+  }
+
+  /** Whether any snapshot is registered for one root Session. */
+  hasRoot(rootSessionId) {
+    const prefix = `${rootSessionId}\u0000`
+    for (const key of this.records.keys()) {
+      if (key.startsWith(prefix)) return true
+    }
+    return false
+  }
+
+  /**
+   * Clone every snapshot of one root Session onto another root.
+   *
+   * A Session copy gets a fresh root Session id while the copied members keep
+   * their names, so rebinding the registry is what preserves each member's
+   * frozen role, route, and executor for the copy. Existing records on the
+   * target root are never overwritten; the source keeps its records.
+   *
+   * @param fromRootId - the root Session the copy was made from.
+   * @param toRootId - the copied root Session id.
+   * @returns how many snapshots were cloned.
+   */
+  async cloneRoot(fromRootId, toRootId) {
+    if (fromRootId === toRootId) return 0
+    const prefix = `${fromRootId}\u0000`
+    const now = Date.now()
+    let cloned = 0
+    for (const [key, record] of this.records) {
+      if (!key.startsWith(prefix)) continue
+      const name = record.name
+      const targetKey = `${toRootId}\u0000${name}`
+      if (this.records.has(targetKey)) continue
+      this.records.set(targetKey, { ...record, rootSessionId: toRootId, updatedAt: now })
+      cloned += 1
+    }
+    if (cloned > 0) await this.flush()
+    return cloned
   }
 
   /** Record one member's frozen configuration before creation. */

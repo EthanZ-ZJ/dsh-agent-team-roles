@@ -63,7 +63,7 @@ import { SettingsLog, settingsLogNoteRoute, settingsLogRoute, applySettingsRoute
 import { roleCatalogRoute } from './role-routes.js'
 import { memberModelRoute } from './member-model-route.js'
 import { copyTemplateSkills, discoverTemplates, mergeTemplateGates, seedTemplates, templatesRoot, upsertRoles } from './templates.js'
-import { MemberSnapshots, RoleStore, RuleStore, stateDir } from './store.js'
+import { findCopySource, MemberSnapshots, RoleStore, RuleStore, stateDir } from './store.js'
 import { spawnRoleMember } from './spawn.js'
 import { createTools } from './tools.js'
 import { installRoleSkills } from './skills.js'
@@ -959,8 +959,38 @@ export function apply(ctx, config) {
     })
   }
 
+  // A copied Session tree gets fresh Session ids while the member registry
+  // still holds the source root's records. On the first live activation of a
+  // Team root without registry entries, read its log for the session-copy
+  // provenance marker and clone the source root's snapshots onto the copy.
+  const boundRoots = new Set()
+  async function ensureRootBound(agent) {
+    try {
+      const membership = teamApi(ctx).tryMembership(agent)
+      if (membership === undefined) return
+      const root = membership.role === 'lead' ? agent : membership.root
+      if (root === undefined || !isTeamLeadPreset(root, ctx)) return
+      const rootId = root.id
+      if (typeof rootId !== 'string' || rootId === '' || boundRoots.has(rootId)) return
+      boundRoots.add(rootId)
+      if (snapshots.hasRoot(rootId)) return
+      const query = ctx.get('sessionQuery')
+      if (query === undefined || typeof query.readSession !== 'function') return
+      const read = await query.readSession(rootId)
+      const source = findCopySource(read?.events)
+      if (source === undefined || source === rootId) return
+      const cloned = await snapshots.cloneRoot(source, rootId)
+      if (cloned > 0) {
+        ctx.logger?.warn(`[agent-team-roles] cloned ${cloned} member snapshot(s) from session ${source} onto the copied root ${rootId}`)
+      }
+    } catch {
+      // An unreadable or missing log keeps the registry as-is.
+    }
+  }
+
   const onCreated = async ({ agent }) => {
     await snapshots.ready
+    await ensureRootBound(agent)
     reconcileAgent(agent)
   }
   const onDisposed = ({ agent }) => {
@@ -1157,6 +1187,7 @@ export function apply(ctx, config) {
     // presets therefore retry here instead of installing early.
     try {
       await snapshots.ready
+      await ensureRootBound(agent)
       reconcileAgent(agent)
       // A freshly activated member can reach its first model request before the
       // Team membership or the root's preset resolves. Without the wait, the
@@ -2131,6 +2162,39 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
   if (role === undefined) return
   const roleId = role.id
   const frozen = snapshot?.frozen ?? role
+
+  // Visibility: the per-call guard denies non-whitelisted tools, but members
+  // would still SEE every global tool - including the dsh-ops surface and the
+  // tools its dynamic discovery adds. Mask the agent scope down to the role
+  // allow-list so a member only receives the tools its role grants. Scoped
+  // plugin registrations stay visible by contract, so they stay out of the
+  // filter; unknown or scope-local names make restrict() throw, and the
+  // fallback intersects with the names the registry currently knows. When
+  // even that fails the per-call guard remains the authoritative policy.
+  const scopeLocalNames = new Set([
+    ...tools.member.map((definition) => definition.name),
+    ...tools.codexMember.map((definition) => definition.name),
+    UI_DEMO_TOOL,
+    UI_DEMO_LIST_TOOL,
+  ])
+  const visibilityRole = findRole(mergeRoles(roles.read()), roleId) ?? role
+  if (visibilityRole.toolMode === 'custom') {
+    const allow = [...new Set(nativeMemberAllowList(roleId, visibilityRole.tools))]
+      .filter((name) => !scopeLocalNames.has(name))
+    if (allow.length > 0) {
+      try {
+        register(scoped.tools.restrict({ allow }))
+      } catch {
+        try {
+          const known = new Set((ctx.get('tools')?.definitions?.() ?? []).map((definition) => definition?.name))
+          const usable = allow.filter((name) => known.has(name))
+          if (usable.length > 0) register(scoped.tools.restrict({ allow: usable }))
+        } catch {
+          // Visibility stays with the preset; the guard remains authoritative.
+        }
+      }
+    }
+  }
 
   // Keep the live Agent handle so the Lead can re-select its model later while
   // preserving the member's session context.
