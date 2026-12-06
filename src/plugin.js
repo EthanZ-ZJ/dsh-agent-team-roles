@@ -1808,7 +1808,7 @@ export function apply(ctx, config) {
       resource: async () => new Response(JSON.stringify({
         name: 'dsh-agent-team-roles',
         version: UI_DEMO_VERSION,
-        pmTools: ['write_ui_demo', 'list_ui_demos'],
+        pmTools: PM_DESIGN_TOOLS,
         teamStatusCheck: config.teamStatusCheck === true,
       }), {
         status: 200,
