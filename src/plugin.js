@@ -2281,48 +2281,6 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
   const roleId = role.id
   const frozen = snapshot?.frozen ?? role
 
-  // Visibility: the per-call guard denies non-whitelisted tools, but members
-  // would still SEE every global tool - including the dsh-ops surface and the
-  // tools its dynamic discovery adds. Mask the agent scope down to the role
-  // allow-list so a member only receives the tools its role grants. Scoped
-  // plugin registrations stay visible by contract, so they stay out of the
-  // filter; unknown or scope-local names make restrict() throw, and the
-  // fallback intersects with the names the registry currently knows. When
-  // even that fails the per-call guard remains the authoritative policy.
-  const scopeLocalNames = new Set([
-    ...tools.member.map((definition) => definition.name),
-    ...tools.codexMember.map((definition) => definition.name),
-    UI_DEMO_TOOL,
-    UI_DEMO_LIST_TOOL,
-  ])
-  const visibilityRole = findRole(mergeRoles(roles.read()), roleId) ?? role
-  if (visibilityRole.toolMode === 'custom') {
-    const allow = [...new Set(nativeMemberAllowList(roleId, visibilityRole.tools))]
-      .filter((name) => !scopeLocalNames.has(name))
-    const publish = (names) => {
-      if (memberVisibility === undefined) return
-      memberVisibility.set(`${membership.root.id}:${membership.name}`, { roleId, allow: names })
-      register(() => memberVisibility.delete(`${membership.root.id}:${membership.name}`))
-    }
-    if (allow.length > 0) {
-      try {
-        register(scoped.tools.restrict({ allow }))
-        publish(allow)
-      } catch {
-        try {
-          const known = new Set((ctx.get('tools')?.definitions?.() ?? []).map((definition) => definition?.name))
-          const usable = allow.filter((name) => known.has(name))
-          if (usable.length > 0) {
-            register(scoped.tools.restrict({ allow: usable }))
-            publish(usable)
-          }
-        } catch {
-          // Visibility stays with the preset; the guard remains authoritative.
-        }
-      }
-    }
-  }
-
   // Keep the live Agent handle so the Lead can re-select its model later while
   // preserving the member's session context.
   const handleKey = `${membership.root.id}:${membership.name}`

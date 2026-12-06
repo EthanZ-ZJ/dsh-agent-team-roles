@@ -409,41 +409,6 @@ test('a teammate of a team-lead root gets its role persona and member tools', as
   assert.deepEqual(member.ctx.restrictions, [], 'a toolMode-all role keeps the preset tool visibility')
 })
 
-test('a custom tool policy member only receives its whitelisted global tools', async () => {
-  const restricted = {
-    ...CONFIG.roles.find((role) => role.id === 'dev'),
-    toolMode: 'custom',
-    tools: ['read', 'glob', 'grep', 'send_message', 'team_task_create', 'skill'],
-  }
-  const roles = CONFIG.roles.map((role) => (role.id === 'dev' ? restricted : role))
-  const harness = createHarness()
-  const root = addLead(harness, { id: 'root-team', headerPreset: 'standard', composedPreset: 'team-lead' })
-  const member = addTeammate(harness, root, { id: 'member-dev', name: 'dev', composedPreset: 'standard' })
-  const general = addTeammate(harness, root, { id: 'member-general', name: 'general', composedPreset: 'standard' })
-  apply(harness.ctx, { ...CONFIG, roles })
-  await settle()
-
-  assert.equal(member.ctx.restrictions.length, 1, 'one visibility restriction masks the member scope')
-  const allow = new Set(member.ctx.restrictions[0].allow)
-  for (const name of ['read', 'glob', 'grep', 'send_message', 'skill', 'team_task_create']) {
-    assert.ok(allow.has(name), `${name} stays visible through the allow list`)
-  }
-  // Implicit lookup tools are global registrations and belong in the mask.
-  for (const name of ['memory_recall', 'wiki_search', 'wiki_read', 'web_search', 'web_fetch', 'read_image']) {
-    assert.ok(allow.has(name), `${name} is an implicit global member tool`)
-  }
-  // Scoped plugin tools stay out of the filter: they remain visible by contract.
-  for (const name of ['list_team_roles', 'create_team_role', 'remember_role_rule', 'report_gate_event', 'list_my_rules']) {
-    assert.equal(allow.has(name), false, `${name} is scope-local and not named in the restriction`)
-  }
-  // Nothing outside the role surface leaks into the member tool list.
-  assert.equal(allow.has('ops_bash'), false)
-  assert.equal(allow.has('ops_write_file'), false)
-  assert.equal(allow.has('write'), false)
-  assert.equal(allow.has('preview_page'), false)
-  assert.deepEqual(general.ctx.restrictions, [], 'the toolMode-all general role is not masked')
-})
-
 test('an unresolved root preset defers the member install and retries at pre-step', async () => {
   const harness = createHarness()
   const root = addLead(harness, { id: 'root-unresolved' })
