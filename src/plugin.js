@@ -2354,7 +2354,20 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
       ctxWarn(agent, 'role "pm": no resolvable Team workspace root; ui-demo tools not installed, the PM stays read-only.')
     } else {
       for (const definition of createUiDemoTools({ workspaceRoot })) {
-        register(scoped.tools.register(definition))
+        // One malformed definition must not abort the rest of the member
+        // surface: a rejected schema here used to fail every registration
+        // after it, leaving the member with no plugin tools at all.
+        try {
+          register(scoped.tools.register(definition))
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error)
+          try {
+            recordBind({ label: 'register', agentId: agent?.id, outcome: 'error', tool: definition?.name, error: message })
+          } catch {
+            // Diagnostics are best-effort.
+          }
+          ctxWarn(agent, `cannot register ${definition?.name}: ${message}`)
+        }
       }
     }
     register(scoped.tools.guard((exec) => {

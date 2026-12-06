@@ -169,3 +169,38 @@ test('cleanup removes the temp workspace', async () => {
   await rm(workspace, { recursive: true, force: true })
   await assert.rejects(readFile(path.join(workspace, 'x'), 'utf8'))
 })
+
+/**
+ * The host enforces a JSON Schema subset: `required` must be an array and may
+ * not appear inside a property as a boolean. A violation rejects the whole
+ * registration, so one bad schema silently removes every plugin tool from the
+ * member. Both tools therefore declare `type: 'object'` schemas (not the flat
+ * DSL form) and must keep `required` array-shaped.
+ */
+test('both tools declare schemas the host subset accepts', async () => {
+  const { tools } = await demoWorkspace()
+  const offenders = []
+  const walk = (node, at) => {
+    if (node === null || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      node.forEach((item, index) => walk(item, `${at}[${index}]`))
+      return
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'required' && typeof value !== 'object') {
+        offenders.push(`${at}.required must be an array, got ${typeof value}`)
+      }
+      walk(value, `${at}.${key}`)
+    }
+  }
+  for (const tool of tools) {
+    walk(tool.parameters, `${tool.name}.parameters`)
+    walk(tool.output.schema, `${tool.name}.output`)
+    assert.equal(tool.output.schema.type, 'object', `${tool.name} output root is an object`)
+  }
+  assert.deepEqual(offenders, [], 'no boolean required inside a property')
+  // Required fields stay declared for the model and the executor.
+  const write = tools.find((tool) => tool.name === UI_DEMO_TOOL)
+  assert.deepEqual(write.parameters.required, ['path', 'content'])
+  assert.deepEqual(write.output.schema.required, ['path', 'bytes', 'total'])
+})

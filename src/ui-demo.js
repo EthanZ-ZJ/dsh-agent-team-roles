@@ -20,7 +20,7 @@ export const UI_DEMO_LIST_TOOL = 'list_ui_demos'
 export const UI_DEMO_ROOT_REL = path.join('design', 'demos')
 export const UI_DEMO_LIMIT = 2_000_000
 /** Release marker for the build-info probe; bump together with package.json. */
-export const UI_DEMO_VERSION = '0.2.6'
+export const UI_DEMO_VERSION = '0.2.7'
 
 /** File types the design workbench can serve and a UI demo needs. */
 const EXTENSIONS = new Set(['.html', '.htm', '.css', '.js', '.mjs', '.svg', '.json'])
@@ -154,10 +154,11 @@ const WRITE_OUTPUT = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    path: { type: 'string', required: true },
-    bytes: { type: 'number', required: true },
-    total: { type: 'number', required: true },
+    path: { type: 'string' },
+    bytes: { type: 'number' },
+    total: { type: 'number' },
   },
+  required: ['path', 'bytes', 'total'],
 }
 
 const LIST_OUTPUT = {
@@ -166,19 +167,20 @@ const LIST_OUTPUT = {
   properties: {
     demos: {
       type: 'array',
-      required: true,
       items: {
         type: 'object',
         additionalProperties: false,
         properties: {
-          path: { type: 'string', required: true },
-          bytes: { type: 'number', required: true },
-          updated: { type: 'string', required: true },
+          path: { type: 'string' },
+          bytes: { type: 'number' },
+          updated: { type: 'string' },
         },
+        required: ['path', 'bytes', 'updated'],
       },
     },
-    total: { type: 'number', required: true },
+    total: { type: 'number' },
   },
+  required: ['demos', 'total'],
 }
 
 /**
@@ -200,17 +202,16 @@ export function createUiDemoTools({ workspaceRoot }) {
       properties: {
         path: {
           type: 'string',
-          required: true,
           description: `File path relative to design/demos/, for example "index.html", "pages/login.html" or "tokens.css". `
             + `Segments separated by "/"; "..", leading dots, absolute paths and workbench-managed names `
             + `(design.json, tweaks.json, annotations.json, page-settings.json) are rejected. Allowed extensions: ${EXTENSION_LIST}.`,
         },
         content: {
           type: 'string',
-          required: true,
           description: `Complete UTF-8 text of the file, overwritten wholesale. At most ${UI_DEMO_LIMIT} characters.`,
         },
       },
+      required: ['path', 'content'],
       additionalProperties: false,
     },
     output: { schema: WRITE_OUTPUT, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
