@@ -9,6 +9,7 @@ import {
   UI_DEMO_LIMIT,
   UI_DEMO_LIST_TOOL,
   UI_DEMO_ROOT_REL,
+  UI_DEMO_EDIT_TOOL,
   UI_DEMO_TOOL,
   createUiDemoTools,
   uiDemoPath,
@@ -203,4 +204,79 @@ test('both tools declare schemas the host subset accepts', async () => {
   const write = tools.find((tool) => tool.name === UI_DEMO_TOOL)
   assert.deepEqual(write.parameters.required, ['path', 'content'])
   assert.deepEqual(write.output.schema.required, ['path', 'bytes', 'total'])
+})
+
+test('edit_ui_demo replaces an exact unique string in place', async () => {
+  const { workspace, tools } = await demoWorkspace()
+  const write = tools.find((tool) => tool.name === UI_DEMO_TOOL)
+  const edit = tools.find((tool) => tool.name === UI_DEMO_EDIT_TOOL)
+  assert.ok(edit, 'edit_ui_demo is bundled with the demo tools')
+
+  const original = '<html>\n<body>\n<h1>Title</h1>\n<p>Body</p>\n</body>\n</html>'
+  await write.execute({ path: 'index.html', content: original })
+  const result = await edit.execute({
+    path: 'index.html',
+    old_string: '<h1>Title</h1>',
+    new_string: '<h1>New title</h1>',
+  })
+  assert.equal(result.replaced, 1)
+
+  const after = await readFile(path.join(workspace, 'design', 'demos', 'index.html'), 'utf8')
+  assert.equal(after, original.replace('<h1>Title</h1>', '<h1>New title</h1>'), 'only the match changed')
+})
+
+test('edit_ui_demo refuses a missing file, a missing match and an ambiguous match', async () => {
+  const { tools } = await demoWorkspace()
+  const write = tools.find((tool) => tool.name === UI_DEMO_TOOL)
+  const edit = tools.find((tool) => tool.name === UI_DEMO_EDIT_TOOL)
+
+  await assert.rejects(edit.execute({ path: 'nope.html', old_string: 'a', new_string: 'b' }), /does not exist/)
+  await write.execute({ path: 'dup.html', content: 'x x x' })
+  await assert.rejects(edit.execute({ path: 'dup.html', old_string: 'zzz', new_string: 'b' }), /was not found/)
+  await assert.rejects(edit.execute({ path: 'dup.html', old_string: 'x', new_string: 'b' }), /occurs 3 times/)
+  const all = await edit.execute({ path: 'dup.html', old_string: 'x', new_string: 'y', replace_all: true })
+  assert.equal(all.replaced, 3)
+})
+
+test('edit_ui_demo keeps the write path and reserved-name policy', async () => {
+  const { tools } = await demoWorkspace()
+  const edit = tools.find((tool) => tool.name === UI_DEMO_EDIT_TOOL)
+  await assert.rejects(edit.execute({ path: '../escape.html', old_string: 'a', new_string: 'b' }), /design\/demos/)
+  await assert.rejects(edit.execute({ path: 'design.json', old_string: 'a', new_string: 'b' }), /workbench/)
+  await assert.rejects(edit.execute({ path: 'x.txt', old_string: 'a', new_string: 'b' }), /extension/)
+  await assert.rejects(edit.execute({ path: 'x.html', old_string: '', new_string: 'b' }), /non-empty/)
+})
+
+test('edit_ui_demo inserts new_string literally', async () => {
+  const { workspace, tools } = await demoWorkspace()
+  const write = tools.find((tool) => tool.name === UI_DEMO_TOOL)
+  const edit = tools.find((tool) => tool.name === UI_DEMO_EDIT_TOOL)
+  await write.execute({ path: 'a.html', content: 'VALUE' })
+  await edit.execute({ path: 'a.html', old_string: 'VALUE', new_string: 'price $& and $1' })
+  const after = await readFile(path.join(workspace, 'design', 'demos', 'a.html'), 'utf8')
+  assert.equal(after, 'price $& and $1', 'the replacement is inserted verbatim')
+})
+
+test('both schema-bearing tools stay inside the host JSON Schema subset', async () => {
+  const { tools } = await demoWorkspace()
+  const offenders = []
+  const walk = (node, at) => {
+    if (node === null || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      node.forEach((item, index) => walk(item, `${at}[${index}]`))
+      return
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'required' && typeof value !== 'object') offenders.push(`${at}.required`)
+      walk(value, `${at}.${key}`)
+    }
+  }
+  for (const tool of tools) {
+    walk(tool.parameters, `${tool.name}.parameters`)
+    walk(tool.output.schema, `${tool.name}.output`)
+  }
+  assert.deepEqual(offenders, [])
+  const edit = tools.find((tool) => tool.name === UI_DEMO_EDIT_TOOL)
+  assert.deepEqual(edit.parameters.required, ['path', 'old_string', 'new_string'])
+  assert.deepEqual(edit.output.schema.required, ['path', 'bytes', 'replaced'])
 })

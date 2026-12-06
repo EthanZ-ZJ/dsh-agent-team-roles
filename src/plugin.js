@@ -26,7 +26,7 @@ import { createLeadStatusTool, LEAD_STATUS_TOOL, leadStatusProjection, leadStatu
 import { createScheduleTools, SCHEDULE_SHIM_NAMES } from './schedule-shim.js'
 import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './reality-check.js'
 import { asksUserInChat, chatQuestionNudge, lastAssistantText, newestCompletedTurn } from './chat-questions.js'
-import { createUiDemoTools, PM_DESIGN_GUIDANCE, resolveWorkspaceRoot, UI_DEMO_LIST_TOOL, UI_DEMO_TOOL, UI_DEMO_VERSION } from './ui-demo.js'
+import { createUiDemoTools, PM_DESIGN_GUIDANCE, resolveWorkspaceRoot, UI_DEMO_EDIT_TOOL, UI_DEMO_LIST_TOOL, UI_DEMO_TOOL, UI_DEMO_VERSION } from './ui-demo.js'
 import { asksWithTimeout, createPanelQuestionTool, panelAnswerMessage, PANEL_QUESTION_TOOL, panelQuestionProjection, parsePanelAnswer } from './panel-questions.js'
 import {
   SELF_SERVICE_TOOLS,
@@ -133,7 +133,7 @@ function leadRealityIssues(ctx, agent) {
 
 /** Policy for native members with a custom role allow-list, including old saved roles. */
 /** The PM's UI-demo tools, beyond the role's ordinary read-only surface. */
-export const PM_DESIGN_TOOLS = [UI_DEMO_TOOL, UI_DEMO_LIST_TOOL]
+export const PM_DESIGN_TOOLS = [UI_DEMO_TOOL, UI_DEMO_EDIT_TOOL, UI_DEMO_LIST_TOOL]
 
 export function nativeMemberAllowList(roleId, configuredTools) {
   const configured = Array.isArray(configuredTools) ? configuredTools : []
@@ -2322,6 +2322,7 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
           ...tools.member.map((definition) => definition.name),
           ...tools.codexMember.map((definition) => definition.name),
           UI_DEMO_TOOL,
+          UI_DEMO_EDIT_TOOL,
           UI_DEMO_LIST_TOOL,
         ])
         const allow = [...new Set(nativeMemberAllowList(roleId, visibilityRole.tools))]
