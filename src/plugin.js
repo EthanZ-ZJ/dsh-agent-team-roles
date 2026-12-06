@@ -291,6 +291,8 @@ export const Config = z.object({
     .description('Gate ids manually disabled from /team-gates.'),
   autoFallback: z.boolean().default(true).volatile()
     .description('Automatically switch a member to its role fallback route when its model request fails terminally (for example quota exhausted).'),
+  memberToolMask: z.boolean().default(true).volatile()
+    .description('Mask a member agent scope down to its role allow-list with tools.restrict, so members do not receive global tools their role does not grant. The per-call guard still applies either way.'),
   teamStatusCheck: z.boolean().default(false).volatile()
     .description('Routine team-status checks: inject one reality check per Lead turn, run the stale-teammate watchdog, and surface member issues in the Lead status panel; the check runs only when this is explicitly true.'),
   // Deprecated persisted fields. Accepted for compatibility; never read or written by this plugin.
@@ -972,6 +974,7 @@ export function apply(ctx, config) {
           memberSkills,
           memberRouteOverrides,
           memberVisibility,
+          maskVisibility: readConfig(config, 'memberToolMask') !== false,
         })
       }
     } catch (error) {
@@ -2267,7 +2270,7 @@ export function effectiveMemberRoute({ override, liveRole, frozen }) {
 }
 
 /** Install one member's role prompt, model route, tool policy, and skills. */
-function installMember({ agent, membership, scoped, register, tools, snapshots, ruleStore, roles, ctx, memberAgents, memberSkills, memberRouteOverrides, memberVisibility }) {
+function installMember({ agent, membership, scoped, register, tools, snapshots, ruleStore, roles, ctx, memberAgents, memberSkills, memberRouteOverrides, memberVisibility, maskVisibility }) {
   const snapshot = snapshots.get(membership.root.id, membership.name)
   // D7: Codex members are relay Agents for an external process. They keep only
   // codex_exec + collaboration tools, get the relay persona, and never register
@@ -2280,6 +2283,62 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
   if (role === undefined) return
   const roleId = role.id
   const frozen = snapshot?.frozen ?? role
+
+  // Visibility: the per-call guard denies non-whitelisted tools, but without a
+  // mask the member still receives every global tool (the dsh-ops surface and
+  // anything its dynamic discovery adds). Restrict the agent scope down to the
+  // role allow-list so a member only receives what its role grants. Scoped
+  // plugin registrations stay visible by host contract and are therefore not
+  // named here; unknown or scope-local names make restrict() throw, so the
+  // fallback intersects with the names the registry already knows and the
+  // guard remains the authoritative policy when even that fails.
+  //
+  // This runs inside surface installation, which happens on the member RESTORE
+  // path too: every failure here is contained so it can never abort activation.
+  if (maskVisibility === true) {
+    try {
+      const visibilityRole = findRole(mergeRoles(roles.read()), roleId) ?? role
+      if (visibilityRole.toolMode === 'custom') {
+        const scopeLocal = new Set([
+          ...tools.member.map((definition) => definition.name),
+          ...tools.codexMember.map((definition) => definition.name),
+          UI_DEMO_TOOL,
+          UI_DEMO_LIST_TOOL,
+        ])
+        const allow = [...new Set(nativeMemberAllowList(roleId, visibilityRole.tools))]
+          .filter((name) => !scopeLocal.has(name))
+        const publish = (names) => {
+          if (memberVisibility === undefined) return
+          const key = `${membership.root.id}:${membership.name}`
+          memberVisibility.set(key, { roleId, allow: names })
+          register(() => memberVisibility.delete(key))
+        }
+        let applied = false
+        if (allow.length > 0) {
+          try {
+            register(scoped.tools.restrict({ allow }))
+            publish(allow)
+            applied = true
+          } catch {
+            // Unknown or scope-local names: fall back to the known subset.
+          }
+        }
+        if (!applied) {
+          const known = new Set((ctx.get('tools')?.definitions?.() ?? [])
+            .map((definition) => definition?.name)
+            .filter((name) => typeof name === 'string'))
+          const usable = allow.filter((name) => known.has(name))
+          if (usable.length > 0) {
+            register(scoped.tools.restrict({ allow: usable }))
+            publish(usable)
+          }
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      ctxWarn(agent, `cannot mask the tool visible for role "${roleId}": ${message}`)
+    }
+  }
 
   // Keep the live Agent handle so the Lead can re-select its model later while
   // preserving the member's session context.
@@ -2361,11 +2420,6 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
           register(scoped.tools.register(definition))
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
-          try {
-            recordBind({ label: 'register', agentId: agent?.id, outcome: 'error', tool: definition?.name, error: message })
-          } catch {
-            // Diagnostics are best-effort.
-          }
           ctxWarn(agent, `cannot register ${definition?.name}: ${message}`)
         }
       }

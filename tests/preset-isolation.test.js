@@ -637,3 +637,55 @@ test('a stale member role install hides its persona and stops role policy before
   assert.deepEqual(member.ctx.sections, [])
   assert.deepEqual(member.ctx.registered, [])
 })
+
+test('a custom tool policy masks the member scope down to the role allow-list', async () => {
+  const restricted = {
+    ...CONFIG.roles.find((role) => role.id === 'dev'),
+    toolMode: 'custom',
+    tools: ['read', 'glob', 'grep', 'send_message', 'team_task_create', 'skill'],
+  }
+  const roles = CONFIG.roles.map((role) => (role.id === 'dev' ? restricted : role))
+  const harness = createHarness()
+  const root = addLead(harness, { id: 'root-team', headerPreset: 'standard', composedPreset: 'team-lead' })
+  const member = addTeammate(harness, root, { id: 'member-dev', name: 'dev', composedPreset: 'standard' })
+  const general = addTeammate(harness, root, { id: 'member-general', name: 'general', composedPreset: 'standard' })
+  apply(harness.ctx, { ...CONFIG, roles })
+  await settle()
+
+  assert.equal(member.ctx.restrictions.length, 1, 'the member scope is masked once')
+  const allow = new Set(member.ctx.restrictions[0].allow)
+  for (const name of ['read', 'glob', 'grep', 'send_message', 'skill', 'team_task_create']) {
+    assert.ok(allow.has(name), `${name} stays visible`)
+  }
+  // Implicit global lookups belong in the mask.
+  for (const name of ['memory_recall', 'wiki_search', 'wiki_read', 'web_search', 'web_fetch', 'read_image']) {
+    assert.ok(allow.has(name), `${name} is an implicit global member tool`)
+  }
+  // Scoped plugin tools stay out of the filter: they remain visible by contract.
+  for (const name of ['list_team_roles', 'create_team_role', 'remember_role_rule', 'report_gate_event', 'list_my_rules']) {
+    assert.equal(allow.has(name), false, `${name} is scope-local and not named in the restriction`)
+  }
+  // Nothing outside the role surface leaks into the mask.
+  for (const name of ['ops_bash', 'ops_write_file', 'write', 'edit', 'pwsh', 'preview_page', 'check_design']) {
+    assert.equal(allow.has(name), false, `${name} is not granted to this role`)
+  }
+  assert.deepEqual(general.ctx.restrictions, [], 'a toolMode-all role is not masked')
+})
+
+test('masking off leaves the preset visibility untouched', async () => {
+  const restricted = {
+    ...CONFIG.roles.find((role) => role.id === 'dev'),
+    toolMode: 'custom',
+    tools: ['read', 'grep'],
+  }
+  const roles = CONFIG.roles.map((role) => (role.id === 'dev' ? restricted : role))
+  const harness = createHarness()
+  const root = addLead(harness, { id: 'root-team', headerPreset: 'standard', composedPreset: 'team-lead' })
+  const member = addTeammate(harness, root, { id: 'member-dev', name: 'dev', composedPreset: 'standard' })
+  apply(harness.ctx, { ...CONFIG, roles, memberToolMask: false })
+  await settle()
+
+  assert.deepEqual(member.ctx.restrictions, [], 'the switch disables the mask')
+  // The per-call guard still owns the policy.
+  assert.ok(member.ctx.guards.length >= 3)
+})
