@@ -966,36 +966,97 @@ export function apply(ctx, config) {
 
   // A copied Session tree gets fresh Session ids while the member registry
   // still holds the source root's records. On the first live activation of a
-  // Team root without registry entries, read its log for the session-copy
-  // provenance marker and clone the source root's snapshots onto the copy.
+  // Team root without registry entries, read that root's log for the
+  // session-copy provenance marker and clone the source root's snapshots.
+  //
+  // `agent/created` is a SERIAL host listener: anything awaited here delays the
+  // member activation the Lead is waiting on, so log IO must never block it.
+  // Creation therefore only starts the bind (fire-and-forget) and the pre-step
+  // hook awaits it with a bounded timeout before installing the role surface.
   const boundRoots = new Set()
-  async function ensureRootBound(agent) {
+  const pendingBinds = new Map()
+  const bindDiagnostics = []
+  const recordBind = (entry) => {
+    bindDiagnostics.push({ at: Date.now(), ...entry })
+    if (bindDiagnostics.length > 30) bindDiagnostics.shift()
+  }
+
+  /** Resolve a bind timeout that never leaves a dangling timer. */
+  function withTimeout(promise, ms, label) {
+    let timer
+    const guard = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        recordBind({ label, timeoutMs: ms, outcome: 'timeout' })
+        resolve(undefined)
+      }, ms)
+      timer.unref?.()
+    })
+    return Promise.race([promise, guard]).finally(() => clearTimeout(timer))
+  }
+
+  /**
+   * The root that needs a registry bind, or undefined.
+   * Pure and synchronous: every check here is memory-only.
+   */
+  function bindTargetOf(agent) {
     try {
       const membership = teamApi(ctx).tryMembership(agent)
-      if (membership === undefined) return
+      if (membership === undefined) return undefined
       const root = membership.role === 'lead' ? agent : membership.root
-      if (root === undefined || !isTeamLeadPreset(root, ctx)) return
+      if (root === undefined || !isTeamLeadPreset(root, ctx)) return undefined
       const rootId = root.id
-      if (typeof rootId !== 'string' || rootId === '' || boundRoots.has(rootId)) return
-      boundRoots.add(rootId)
-      if (snapshots.hasRoot(rootId)) return
-      const query = ctx.get('sessionQuery')
-      if (query === undefined || typeof query.readSession !== 'function') return
-      const read = await query.readSession(rootId)
-      const source = findCopySource(read?.events)
-      if (source === undefined || source === rootId) return
-      const cloned = await snapshots.cloneRoot(source, rootId)
-      if (cloned > 0) {
-        ctx.logger?.warn(`[agent-team-roles] cloned ${cloned} member snapshot(s) from session ${source} onto the copied root ${rootId}`)
-      }
+      if (typeof rootId !== 'string' || rootId === '') return undefined
+      if (snapshots.hasRoot(rootId)) return undefined
+      return rootId
     } catch {
-      // An unreadable or missing log keeps the registry as-is.
+      return undefined
     }
+  }
+
+  /** Read one root log for the copy marker and clone its source registry. */
+  async function cloneFromLog(rootId) {
+    const query = ctx.get('sessionQuery')
+    if (query === undefined || typeof query.readSession !== 'function') return 0
+    const read = await query.readSession(rootId)
+    const source = findCopySource(read?.events)
+    if (source === undefined || source === rootId) return 0
+    return await snapshots.cloneRoot(source, rootId)
+  }
+
+  /**
+   * Start (or join) the bind for one agent's root.
+   * @returns the in-flight promise, or undefined when nothing is pending.
+   */
+  function scheduleBind(agent) {
+    const rootId = bindTargetOf(agent)
+    if (rootId === undefined) return undefined
+    const pending = pendingBinds.get(rootId)
+    if (pending !== undefined) return pending
+    if (boundRoots.has(rootId)) return undefined
+    boundRoots.add(rootId)
+    const task = cloneFromLog(rootId)
+      .then((cloned) => {
+        if (cloned > 0) {
+          recordBind({ rootId, outcome: 'cloned', cloned })
+          ctx.logger?.warn(`[agent-team-roles] cloned ${cloned} member snapshot(s) onto the copied root ${rootId}`)
+        } else {
+          recordBind({ rootId, outcome: 'no-copy-marker' })
+        }
+        return cloned
+      })
+      .catch((error) => {
+        recordBind({ rootId, outcome: 'error', error: error instanceof Error ? error.message : String(error) })
+        return 0
+      })
+      .finally(() => pendingBinds.delete(rootId))
+    pendingBinds.set(rootId, task)
+    return task
   }
 
   const onCreated = async ({ agent }) => {
     await snapshots.ready
-    await ensureRootBound(agent)
+    // Never awaited: a slow or blocked log read must not delay activation.
+    void scheduleBind(agent)
     reconcileAgent(agent)
   }
   const onDisposed = ({ agent }) => {
@@ -1192,7 +1253,11 @@ export function apply(ctx, config) {
     // presets therefore retry here instead of installing early.
     try {
       await snapshots.ready
-      await ensureRootBound(agent)
+      // Await a pending registry bind, but only within a bounded window: a
+      // copied root needs its cloned snapshots before the member surface
+      // installs, and a blocked read must not stall the model request.
+      const bind = scheduleBind(agent)
+      if (bind !== undefined) await withTimeout(bind, 1500, 'pre-step-bind')
       reconcileAgent(agent)
       // A freshly activated member can reach its first model request before the
       // Team membership or the root's preset resolves. Without the wait, the
@@ -1758,6 +1823,9 @@ export function apply(ctx, config) {
             allowCount: value.allow.length,
             allow: value.allow,
           })),
+          bind: bindDiagnostics,
+          pendingBinds: [...pendingBinds.keys()],
+          boundRoots: [...boundRoots],
         }), {
           status: 200,
           headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
