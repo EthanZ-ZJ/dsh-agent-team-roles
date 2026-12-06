@@ -64,7 +64,7 @@ import { roleCatalogRoute } from './role-routes.js'
 import { memberModelRoute } from './member-model-route.js'
 import { copyTemplateSkills, discoverTemplates, mergeTemplateGates, seedTemplates, templatesRoot, upsertRoles } from './templates.js'
 import { findCopySource, MemberSnapshots, RoleStore, RuleStore, stateDir } from './store.js'
-import { spawnRoleMember } from './spawn.js'
+import { spawnRoleMember, traceSpawn } from './spawn.js'
 import { createTools } from './tools.js'
 import { installRoleSkills } from './skills.js'
 
@@ -876,6 +876,17 @@ export function apply(ctx, config) {
     register(scoped.tools.guard((exec) => {
       if (presetMatches() || !teamToolNames.has(exec.name)) return undefined
       return 'Team tools are available only in a Team Lead preset session.'
+    }))
+    // A creation that dies before its first await leaves no other trace: record
+    // that the tool was actually admitted, separately from how far the work got.
+    register(scoped.tools.guard((exec) => {
+      if (exec.name !== 'spawn_team_member') return undefined
+      try {
+        traceSpawn('tool-admitted', { agentId: exec.agent?.id ?? null, args: Object.keys(exec.arguments ?? {}) })
+      } catch {
+        // Tracing is best-effort.
+      }
+      return undefined
     }))
 
     try {

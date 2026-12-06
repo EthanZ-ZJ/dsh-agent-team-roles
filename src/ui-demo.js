@@ -20,7 +20,7 @@ export const UI_DEMO_LIST_TOOL = 'list_ui_demos'
 export const UI_DEMO_ROOT_REL = path.join('design', 'demos')
 export const UI_DEMO_LIMIT = 2_000_000
 /** Release marker for the build-info probe; bump together with package.json. */
-export const UI_DEMO_VERSION = '0.2.4'
+export const UI_DEMO_VERSION = '0.2.5'
 
 /** File types the design workbench can serve and a UI demo needs. */
 const EXTENSIONS = new Set(['.html', '.htm', '.css', '.js', '.mjs', '.svg', '.json'])

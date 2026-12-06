@@ -6,9 +6,11 @@
  * the snapshot so a failed creation cannot leave a phantom managed member.
  */
 
+import { appendFileSync, mkdirSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { teamApi } from './team-compat.js'
+import { stateDir } from './store.js'
 import {
   DESCRIPTION_LIMIT,
   ROLE_ID,
@@ -146,6 +148,27 @@ function existingRoleMember({ ctx, snapshots, roles, caller, roleId, executor })
 }
 
 /**
+ * Append-only breadcrumb for one member creation.
+ *
+ * A creation that is interrupted mid-flight leaves no tool result, so the only
+ * durable evidence of how far it got is what was written synchronously here.
+ * Failures to write are ignored: tracing must never break a spawn.
+ */
+export function traceSpawn(step, extra) {
+  try {
+    const dir = stateDir()
+    mkdirSync(dir, { recursive: true })
+    appendFileSync(
+      path.join(dir, 'spawn-trace.log'),
+      `${JSON.stringify({ at: Date.now(), step, ...extra })}\n`,
+      'utf8',
+    )
+  } catch {
+    // Tracing is best-effort.
+  }
+}
+
+/**
  * Create one teammate from a role preset.
  *
  * @param options - plugin context, live Config, snapshot store, catalog source,
@@ -169,11 +192,13 @@ export async function spawnRoleMember({
   backend = 'native',
   signal,
 }) {
+  traceSpawn('enter', { roleId, name: name ?? null, callerId: caller?.id ?? null, signalAborted: signal?.aborted === true })
   const catalog = mergeRoles(roles)
   const role = requireRole(catalog, roleId)
   const invalid = validateRole(role)
   if (invalid !== undefined) throw new Error(invalid)
   const executor = backend === 'codex' ? 'codex' : 'native'
+  traceSpawn('role-resolved', { roleFound: role?.id ?? null, executor, invalid: invalid ?? null })
   if (executor === 'codex' && context === 'fork') {
     throw codexError(CODEX_CODES.UNSUPPORTED_CONTEXT, '', 'backend:"codex" does not support context:"fork"')
   }
@@ -181,7 +206,9 @@ export async function spawnRoleMember({
 
   // The subagent runtime answers its roster asynchronously; refresh before the
   // reuse check so a member created in an earlier step is not spawned twice.
+  traceSpawn('before-refresh', {})
   await teamApi(ctx).refreshMembers(caller)
+  traceSpawn('after-refresh', {})
 
   const existing = existingRoleMember({
     ctx,
@@ -191,6 +218,7 @@ export async function spawnRoleMember({
     roleId: role.id,
     executor,
   })
+  traceSpawn('existing-check', { reused: existing !== undefined, target: existing?.member?.name ?? null })
   if (existing !== undefined) {
     const handshake = prompt.includes('[[TEAM_HANDSHAKE]]')
     const shared = await resolveSharedImages(caller, images)
@@ -252,6 +280,7 @@ export async function spawnRoleMember({
   const shared = handshake ? [] : await resolveSharedImages(caller, images)
   const spawnPrompt = withImageNote(prompt, shared)
 
+  traceSpawn('before-spawnTeammate', { target, kind })
   let result
   try {
     result = await teamApi(ctx).spawnTeammate(caller, {
