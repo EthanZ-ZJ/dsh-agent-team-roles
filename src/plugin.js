@@ -2310,27 +2310,29 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
         const publish = (names) => {
           if (memberVisibility === undefined) return
           const key = `${membership.root.id}:${membership.name}`
-          memberVisibility.set(key, { roleId, allow: names })
-          register(() => memberVisibility.delete(key))
+          memberVisibility.set(key, { roleId, allow: names, at: Date.now() })
         }
-        let applied = false
-        if (allow.length > 0) {
-          try {
-            register(scoped.tools.restrict({ allow }))
-            publish(allow)
-            applied = true
-          } catch {
-            // Unknown or scope-local names: fall back to the known subset.
+        // Pre-filter against the names the registry actually knows before
+        // restricting: a scope-local or unknown name makes restrict() reject,
+        // and retrying with a partial subset can hide a tool the role was
+        // granted (send_message and the task board are the ones that matter).
+        // A mask that cannot be computed safely is skipped entirely.
+        const known = new Set()
+        try {
+          for (const definition of ctx.get('tools')?.definitions?.() ?? []) {
+            if (typeof definition?.name === 'string') known.add(definition.name)
           }
+        } catch {
+          // No registry view: fall through with an empty set.
         }
-        if (!applied) {
-          const known = new Set((ctx.get('tools')?.definitions?.() ?? [])
-            .map((definition) => definition?.name)
-            .filter((name) => typeof name === 'string'))
-          const usable = allow.filter((name) => known.has(name))
-          if (usable.length > 0) {
+        const usable = known.size > 0 ? allow.filter((name) => known.has(name)) : allow
+        if (usable.length > 0) {
+          try {
             register(scoped.tools.restrict({ allow: usable }))
             publish(usable)
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            ctxWarn(agent, `cannot mask tools for role ${roleId}: ${message}`)
           }
         }
       }
