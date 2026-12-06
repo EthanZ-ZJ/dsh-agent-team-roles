@@ -785,6 +785,21 @@ export function apply(ctx, config) {
     reconciling = true
     try {
       reconcileScope(agent)
+    } catch (error) {
+      // A surface install failure must never escape: `agent/created` is a
+      // serial host listener, so a throw here aborts member activation and
+      // surfaces to the caller as an interrupted tool call.
+      recordBind({
+        label: 'reconcile',
+        agentId: agent?.id,
+        outcome: 'error',
+        error: error instanceof Error ? error.message : String(error),
+      })
+      try {
+        ctx.logger?.warn(`[agent-team-roles] cannot install the surface for agent ${agent?.id}: ${error instanceof Error ? error.message : String(error)}`)
+      } catch {
+        // Logging is best-effort inside a failure path.
+      }
     } finally {
       reconciling = false
     }
@@ -1791,33 +1806,40 @@ export function apply(ctx, config) {
       kind: 'exact',
       path: '/agent-team-roles/diag',
       resource: async () => {
-        const agents = ctx.agents.list().map((agent) => {
-          const header = agent.session?.header
-          let mode = 'unknown'
-          try {
-            mode = desiredInstallMode(agent)
-          } catch (error) {
-            mode = `threw: ${error instanceof Error ? error.message : String(error)}`
-          }
-          let rootError = ''
-          try {
-            ctx.get('subagents')?.rootOf?.(agent)
-          } catch (error) {
-            rootError = error instanceof Error ? error.message : String(error)
-          }
-          return {
-            agentId: agent.id,
-            sessionId: agent.session?.id,
-            origin: header?.origin,
-            preset: header?.agentPreset,
-            parentSession: header?.parentSession,
-            mode,
-            rootError,
-          }
-        })
+        let agents = []
+        let failure = ''
+        try {
+          agents = ctx.agents.list().map((agent) => {
+            const header = agent.session?.header
+            let mode = 'unknown'
+            try {
+              mode = desiredInstallMode(agent)
+            } catch (error) {
+              mode = `threw: ${error instanceof Error ? error.message : String(error)}`
+            }
+            let rootError = ''
+            try {
+              ctx.get('subagents')?.rootOf?.(agent)
+            } catch (error) {
+              rootError = error instanceof Error ? error.message : String(error)
+            }
+            return {
+              agentId: agent.id,
+              sessionId: agent.session?.id,
+              origin: header?.origin,
+              preset: header?.agentPreset,
+              parentSession: header?.parentSession,
+              mode,
+              rootError,
+            }
+          })
+        } catch (error) {
+          failure = error instanceof Error ? error.message : String(error)
+        }
         return new Response(JSON.stringify({
           version: UI_DEMO_VERSION,
           agents,
+          ...(failure === '' ? {} : { failure }),
           visibility: [...memberVisibility].map(([key, value]) => ({
             member: key,
             roleId: value.roleId,
@@ -1842,33 +1864,15 @@ export function apply(ctx, config) {
       path: '/agent-team-roles/diag-spawn',
       handler: async (req, res) => {
         const reply = (status, body) => {
-          res.statusCode = status
-          res.setHeader('content-type', 'application/json; charset=utf-8')
-          res.setHeader('cache-control', 'no-store')
-          res.end(JSON.stringify(body))
-        }
-        if (req.method !== 'POST') return reply(405, { error: 'method not allowed' })
-        let roleId = 'pm'
-        try {
-          const raw = await new Promise((resolve) => {
-            let data = ''
-            req.on('data', (chunk) => { data += chunk })
-            req.on('end', () => resolve(data))
-            req.on('error', () => resolve(''))
-          })
-          const body = raw === '' ? undefined : JSON.parse(raw)
-          if (typeof body?.roleId === 'string' && body.roleId !== '') roleId = body.roleId
-        } catch {
-          // Default role is enough for a self-test.
-        }
-        const lead = ctx.agents.list().find((candidate) => {
           try {
-            return desiredInstallMode(candidate) === 'lead'
+            res.statusCode = status
+            res.setHeader('content-type', 'application/json; charset=utf-8')
+            res.setHeader('cache-control', 'no-store')
+            res.end(JSON.stringify(body))
           } catch {
-            return false
+            // The peer may already be gone; nothing else to do.
           }
-        })
-        if (lead === undefined) return reply(409, { error: 'no live Team Lead agent in this process' })
+        }
         const phases = []
         spawnDiagnostics.length = 0
         const startedAt = Date.now()
@@ -1877,13 +1881,37 @@ export function apply(ctx, config) {
           phases.push(row)
           spawnDiagnostics.push(row)
         }
-        mark('lead-found', { leadId: lead.id, roleId })
-        let outcome
+        mark('entered', { method: req.method })
         try {
+          if (req.method !== 'POST') return reply(405, { error: 'method not allowed' })
+          let roleId = 'pm'
+          try {
+            const raw = await new Promise((resolve) => {
+              let data = ''
+              req.on('data', (chunk) => { data += chunk })
+              req.on('end', () => resolve(data))
+              req.on('error', () => resolve(''))
+            })
+            const body = raw === '' ? undefined : JSON.parse(raw)
+            if (typeof body?.roleId === 'string' && body.roleId !== '') roleId = body.roleId
+          } catch {
+            // Default role is enough for a self-test.
+          }
+          mark('body-read', { roleId })
+          const live = ctx.agents.list()
+          mark('agents-listed', { count: live.length })
+          const lead = live.find((candidate) => {
+            try {
+              return desiredInstallMode(candidate) === 'lead'
+            } catch {
+              return false
+            }
+          })
+          if (lead === undefined) return reply(409, { error: 'no live Team Lead agent in this process', phases })
+          mark('lead-found', { leadId: lead.id, roleId })
           mark('membership', {
             mode: (() => { try { return desiredInstallMode(lead) } catch { return 'threw' } })(),
             hasRoot: snapshots.hasRoot(lead.id),
-            agents: ctx.agents.list().length,
           })
           const controller = new AbortController()
           const timer = setTimeout(() => controller.abort(), 5000)
@@ -1900,12 +1928,11 @@ export function apply(ctx, config) {
           })
           clearTimeout(timer)
           mark('spawned', { target: member.target, reused: member.reused, taskSent: member.taskSent })
-          outcome = { ok: true, member }
+          return reply(200, { ok: true, member, phases, totalMs: Date.now() - startedAt })
         } catch (error) {
           mark('failed', { error: error instanceof Error ? error.message : String(error) })
-          outcome = { ok: false, error: error instanceof Error ? error.message : String(error) }
+          return reply(200, { ok: false, error: error instanceof Error ? error.message : String(error), phases, totalMs: Date.now() - startedAt })
         }
-        return reply(200, { ...outcome, phases, totalMs: Date.now() - startedAt })
       },
     }), 'agent-team-roles:diag-spawn-route')
     // The sidebar compares the Lead's assumed teammates with this live roster.
