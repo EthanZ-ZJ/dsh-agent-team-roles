@@ -177,7 +177,7 @@ export function traceSpawn(step, extra) {
  *   override, and cancellation.
  * @returns the created member's model-facing summary.
  */
-export async function spawnRoleMember({
+async function spawnRoleMemberUnlocked({
   ctx,
   config,
   snapshots,
@@ -311,3 +311,35 @@ export async function spawnRoleMember({
     images: shared,
   }
 }
+
+/**
+ * One gate per (caller session, role). Waiting here is cheap: the caller that
+ * loses the race resolves through the reuse path as soon as the winner records
+ * its snapshot.
+ */
+const spawnGates = new Map()
+
+/**
+ * Create one teammate from a role preset, serialized per caller and role.
+ *
+ * @param options - see {@link spawnRoleMemberUnlocked}.
+ * @returns the created or reused member's model-facing summary.
+ */
+export async function spawnRoleMember(options) {
+  const key = `${options?.caller?.id ?? 'unknown'}:${options?.roleId ?? 'unknown'}`
+  const prior = spawnGates.get(key)
+  if (prior !== undefined) {
+    // A failed predecessor must not block the next attempt.
+    await prior.catch(() => undefined)
+  }
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  spawnGates.set(key, gate)
+  try {
+    return await spawnRoleMemberUnlocked(options)
+  } finally {
+    if (spawnGates.get(key) === gate) spawnGates.delete(key)
+    release()
+  }
+}
+

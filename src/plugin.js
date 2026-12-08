@@ -28,6 +28,8 @@ import { memberIssues, realityCheckText, realityWakeText, WakeLedger } from './r
 import { asksUserInChat, chatQuestionNudge, lastAssistantText, newestCompletedTurn } from './chat-questions.js'
 import { createUiDemoTools, PM_DESIGN_GUIDANCE, resolveWorkspaceRoot, UI_DEMO_EDIT_TOOL, UI_DEMO_LIST_TOOL, UI_DEMO_TOOL, UI_DEMO_VERSION } from './ui-demo.js'
 import { asksWithTimeout, createPanelQuestionTool, panelAnswerMessage, PANEL_QUESTION_TOOL, panelQuestionProjection, parsePanelAnswer } from './panel-questions.js'
+import { registerSessionCopyRoutes } from './session-copy.js'
+import { rosterProjection } from './roster-projection.js'
 import {
   SELF_SERVICE_TOOLS,
   createLeadWorkflowCounter,
@@ -748,6 +750,7 @@ export function apply(ctx, config) {
   let stopped = false
   let reconciling = false
   let leadStatusReady = false
+  let rosterReady = false
   let panelQuestionsReady = false
 
   /** Whether the session's own ask_user_question is the timed schema. */
@@ -1143,6 +1146,7 @@ export function apply(ctx, config) {
       let disposed = false
       let statusHandle
       let questionHandle
+      let rosterHandle
       const registration = Promise.resolve()
         .then(() => scope.sessionProjections.register(leadStatusProjection))
         .then((registered) => {
@@ -1156,6 +1160,15 @@ export function apply(ctx, config) {
           if (registered === undefined || disposed) return
           questionHandle = registered
           panelQuestionsReady = true
+          reconcileLiveAgents()
+          // The roster projection lets the Team panel read staffing state from
+          // the session log instead of polling the host for it.
+          return scope.sessionProjections.register(rosterProjection)
+        })
+        .then((registered) => {
+          if (registered === undefined || disposed) return
+          rosterHandle = registered
+          rosterReady = true
           reconcileLiveAgents()
         })
         .catch((error) => {
@@ -1789,6 +1802,27 @@ export function apply(ctx, config) {
     settingsLog.note('apply settings')
     return applied
   }
+
+  // Session copy + transcript export used to be two separate local bundles.
+  // Both only needed the authenticated fetch channel, so they are registered
+  // here with the rest of this plugin's routes.
+  ctx.inject(['connection'], (scope) => {
+    scope.effect(() => {
+      const disposers = []
+      registerSessionCopyRoutes(ctx, (disposer) => {
+        if (typeof disposer === 'function') disposers.push(disposer)
+      })
+      return () => {
+        for (const dispose of disposers.splice(0).reverse()) {
+          try {
+            dispose()
+          } catch {
+            // The channel is already unwinding.
+          }
+        }
+      }
+    }, 'agent-team-roles:session-copy-routes')
+  })
 
   // Read-only HTTP routes for the Settings page (same origin): installed role
   // skills, the host model catalog that backs the role model dropdown, and the

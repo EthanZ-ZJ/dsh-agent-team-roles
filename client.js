@@ -180,6 +180,12 @@ window.__ModuleLoader__.load({
       membersHint: '打开时刷新一次，可点「刷新」再取最新状态；「备用·自动」表示额度失败后由插件自动切换。',
       membersRefresh: '刷新',
       teamPanel: '团队',
+      copySession: '复制会话到当前工作区（含子智能体）',
+      copySessionSuffix: '（副本）',
+      copySessionDone: '已复制会话，正在打开副本',
+      copySessionFailed: '复制会话失败，请稍后重试',
+      copyTreeMarkdown: '复制会话及全部子智能体为 Markdown',
+      copySubagentMarkdown: '复制这个子智能体的对话',
       leadStatusTab: 'Lead 状态',
       leadStatusLauncherCount: 'Lead 状态：{count} 项待决定',
       leadStatusOpenFailed: '无法打开 Lead 状态。请重试。',
@@ -210,6 +216,12 @@ window.__ModuleLoader__.load({
       leadAgentIdle: '待命',
       leadTeamTitle: '团队成员',
       leadTeamWaiting: '等待中',
+      leadTeamBlocked: '受阻',
+      leadTeamDone: '已完成',
+      leadTeamIdle: '待命',
+      leadTeamWorking: '进行中',
+      leadTeamNoReport: '还没有汇报',
+      leadTeamEvidence: '证据',
       leadDecisionCount: '{count} 项待决定',
       leadDecisionMulti: '可选择多项。',
       leadDecisionPro: '优点：',
@@ -524,6 +536,12 @@ window.__ModuleLoader__.load({
       membersHint: 'Fetches once when opened; click Refresh for the latest state. "fallback·auto" means the plugin switched after a quota failure.',
       membersRefresh: 'Refresh',
       teamPanel: 'Team',
+      copySession: 'Copy session to this workspace (with subagents)',
+      copySessionSuffix: ' (copy)',
+      copySessionDone: 'Session copied; opening the copy',
+      copySessionFailed: 'The session could not be copied; try again',
+      copyTreeMarkdown: 'Copy session and all subagents as Markdown',
+      copySubagentMarkdown: 'Copy this subagent transcript',
       leadStatusTab: 'Lead status',
       leadStatusLauncherCount: 'Lead status: {count} awaiting a decision',
       leadStatusOpenFailed: 'Could not open Lead status. Try again.',
@@ -554,6 +572,12 @@ window.__ModuleLoader__.load({
       leadAgentIdle: 'idle',
       leadTeamTitle: 'Team members',
       leadTeamWaiting: 'waiting',
+      leadTeamBlocked: 'blocked',
+      leadTeamDone: 'done',
+      leadTeamIdle: 'idle',
+      leadTeamWorking: 'working',
+      leadTeamNoReport: 'no report yet',
+      leadTeamEvidence: 'evidence',
       leadDecisionCount: '{count} awaiting a decision',
       leadDecisionMulti: 'You can choose more than one.',
       leadDecisionPro: 'Pro:',
@@ -3966,6 +3990,24 @@ window.__ModuleLoader__.load({
     }
 
     /** Panel styling lives in one scoped block so hover, focus and reduced motion stay out of inline styles. */
+    const LEAD_MEMBER_CSS = [
+      '.atr-lp-member{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:8px;',
+      'border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-l1);margin-bottom:6px}',
+      '.atr-lp-member__head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '.atr-lp-member__name{font-weight:600}',
+      '.atr-lp-member__role{font-size:11px;opacity:.65}',
+      '.atr-lp-member[data-state="running"] .atr-lp__dot--live{animation:atr-pulse 1.4s ease-in-out infinite}',
+      '@keyframes atr-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}',
+      '.atr-lp-pill{font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1)}',
+      '.atr-lp-pill--blocked{border-color:#c0564a;color:#c0564a}',
+      '.atr-lp-pill--done{border-color:#2f7d4f;color:#2f7d4f}',
+      '.atr-lp-member__summary{font-size:12px;line-height:1.45;opacity:.9;word-break:break-word}',
+      '.atr-lp-member__summary--empty{opacity:.5;font-style:italic}',
+      '.atr-lp-member__blockers{font-size:12px;color:#c0564a;line-height:1.4}',
+      '.atr-lp-member__evidence{font-size:11px;opacity:.7;word-break:break-all}',
+      '.atr-lp-member__at{font-size:10px;opacity:.5;text-align:right}',
+    ].join('\\n')
+
     const LEAD_PANEL_CSS = `
 .atr-lp { display:flex; flex-direction:column; gap:18px; padding:16px 16px 24px; font-family:inherit; color:var(--dsw-alias-label-primary); box-sizing:border-box; height:100%; max-height:100%; min-height:0; min-width:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 .atr-lp__status { display:flex; flex-direction:column; gap:11px; }
@@ -4114,6 +4156,9 @@ window.__ModuleLoader__.load({
         const panelQuestions = projection('agentTeamPanelQuestions', (value) => value)
         const inbox = projection('inbox', (value) => value)
         const sessionGoal = projection('goal', (value) => value)
+        // Derived roster from the session log; undefined when the host never
+        // registered it, which is the only case that still needs the poll below.
+        const rosterProjectionValue = projection('agentTeamRoster', (value) => value)
         const running = typeof useSessions === 'function'
           ? useSessions((state) => state?.byId?.[sessionId]?.running)
           : undefined
@@ -4125,6 +4170,27 @@ window.__ModuleLoader__.load({
         const [busy, setBusy] = React.useState('')
         const [feedback, setFeedback] = React.useState({})
         const [roster, setRoster] = React.useState(() => leadRosterCache.get(sessionId) ?? null)
+        // Projection rows only know staffing, not residency; the running flag is
+        // merged in from the live row of the same name.
+        const projectionRows = (() => {
+          const value = rosterProjectionValue
+          if (value === null || typeof value !== 'object' || !Array.isArray(value.roles)) return null
+          const statusByName = new Map()
+          for (const row of Array.isArray(roster) ? roster : []) {
+            if (row !== null && typeof row === 'object' && typeof row.name === 'string') statusByName.set(row.name, row)
+          }
+          return value.roles.map((role) => {
+            const id = typeof role?.id === 'string' ? role.id : ''
+            const name = typeof role?.name === 'string' && role.name !== '' ? role.name : id
+            return {
+              name,
+              roleId: id,
+              description: typeof role?.description === 'string' ? role.description : '',
+              color: typeof role?.color === 'string' ? role.color : '',
+              status: statusByName.get(id)?.status ?? statusByName.get(name)?.status ?? 'unknown',
+            }
+          })
+        })()
         const waitingAgents = Array.isArray(status?.waitingOnAgents)
           ? status.waitingOnAgents.filter((name) => typeof name === 'string' && name !== '')
           : []
@@ -4147,8 +4213,10 @@ window.__ModuleLoader__.load({
               })
           }
           load()
-          // The panel reports every teammate's live state, so it keeps polling
-          // while mounted instead of waiting for the Lead to record a wait.
+          // Residency is a runtime fact the session log cannot carry, so the poll
+          // stays: the projection supplies roles and reports, this supplies which
+          // of them are running right now. The host route is cached, so a poll is
+          // a few milliseconds rather than a catalog walk.
           if (typeof window.setInterval !== 'function') return () => { alive = false }
           const timer = window.setInterval(load, 3_000)
           return () => {
@@ -4509,9 +4577,19 @@ window.__ModuleLoader__.load({
             ? t('leadAgentUnknown')
             : state === 'missing' ? t('leadAgentMissing') : t('leadAgentStopped'))
 
-        const rosterRows = Array.isArray(roster)
-          ? roster.filter((row) => row !== null && typeof row === 'object' && typeof row.name === 'string' && row.name !== '')
-          : []
+        const reportsByRole = new Map()
+        for (const report of Array.isArray(rosterProjectionValue?.reports) ? rosterProjectionValue.reports : []) {
+          if (report === null || typeof report !== 'object' || typeof report.roleId !== 'string') continue
+          const prior = reportsByRole.get(report.roleId)
+          if (prior === undefined || (report.at ?? 0) >= (prior.at ?? 0)) reportsByRole.set(report.roleId, report)
+        }
+        const latestReportOf = (roleId) => reportsByRole.get(roleId)
+
+        const rosterRows = projectionRows !== null
+          ? projectionRows
+          : (Array.isArray(roster)
+            ? roster.filter((row) => row !== null && typeof row === 'object' && typeof row.name === 'string' && row.name !== '')
+            : [])
         const rosterRunning = rosterRows.filter((row) => row.status === 'running').length
         const teamRowText = (state) => (state === 'running'
           ? t('leadAgentRunning')
@@ -4523,19 +4601,52 @@ window.__ModuleLoader__.load({
           ]),
           h('div', { key: 'rows', className: 'atr-lp__deps' }, rosterRows.map((row) => {
             const name = row.name
+            const roleId = typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : name
             const state = row.status === 'running' ? 'running' : typeof row.status === 'string' ? 'idle' : 'unknown'
-            return h('p', { key: name, className: 'atr-lp-agent' }, [
-              h('span', { key: 'dot', className: `atr-lp__dot atr-lp__dot--${agentTone(state)}`, 'aria-hidden': true }),
-              h('span', { key: 'text' }, `${name} · ${teamRowText(state)}`),
-              waitingAgents.includes(name)
-                ? h('span', { key: 'wait', className: 'atr-lp__count' }, t('leadTeamWaiting'))
-                : null,
+            const latest = latestReportOf(roleId)
+            const pill = latest === undefined
+              ? teamRowText(state)
+              : latest.status === 'blocked' ? t('leadTeamBlocked')
+                : latest.status === 'done' ? t('leadTeamDone')
+                  : latest.status === 'in_progress' ? t('leadTeamWorking')
+                    : t('leadTeamIdle')
+            const pillTone = latest?.status === 'blocked' ? 'blocked' : latest?.status === 'done' ? 'done' : 'plain'
+            const accent = typeof row.color === 'string' && row.color !== '' ? row.color : ''
+            return h('article', { key: name, className: 'atr-lp-member', 'data-state': state }, [
+              h('div', { key: 'head', className: 'atr-lp-member__head' }, [
+                h('span', {
+                  key: 'dot',
+                  className: `atr-lp__dot atr-lp__dot--${agentTone(state)}`,
+                  'aria-hidden': true,
+                  ...(accent === '' ? {} : { style: { background: accent } }),
+                }),
+                h('span', { key: 'name', className: 'atr-lp-member__name' }, name),
+                roleId !== name ? h('span', { key: 'role', className: 'atr-lp-member__role' }, roleId) : null,
+                h('span', { key: 'pill', className: `atr-lp-pill atr-lp-pill--${pillTone}` }, pill),
+                // waitingOnAgents carries member names (the role id by default), while
+                // the projection row may carry a display title; check both.
+                (waitingAgents.includes(name) || waitingAgents.includes(roleId))
+                  ? h('span', { key: 'wait', className: 'atr-lp__count' }, t('leadTeamWaiting'))
+                  : null,
+              ]),
+              h('p', {
+                key: 'summary',
+                className: latest === undefined || latest.summary === ''
+                  ? 'atr-lp-member__summary atr-lp-member__summary--empty'
+                  : 'atr-lp-member__summary',
+              }, latest === undefined || latest.summary === '' ? t('leadTeamNoReport') : latest.summary),
+              latest?.blockers ? h('p', { key: 'blockers', className: 'atr-lp-member__blockers' }, `⛔ ${latest.blockers}`) : null,
+              latest?.evidence ? h('p', { key: 'evidence', className: 'atr-lp-member__evidence' },
+                `${t('leadTeamEvidence')}：${latest.evidence}`) : null,
+              latest?.at ? h('p', { key: 'at', className: 'atr-lp-member__at' },
+                new Date(latest.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null,
             ])
           })),
         ])
 
         return h('div', { className: 'atr-lp' }, [
           h('style', { key: 'style' }, LEAD_PANEL_CSS),
+          h('style', { key: 'memberStyle' }, LEAD_MEMBER_CSS),
           statusCard,
           teamSection,
           h('hr', { key: 'rule', className: 'atr-lp__rule' }),
@@ -4750,11 +4861,82 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'remote', 'remote.settings', 'remote.commands', 'sessions'],
+      inject: ['slots', 'locale', 'remote', 'remote.settings', 'remote.commands', 'sessions', 'contextMenus'],
       apply(ctx) {
         const t = ctx.locale.bind(NS)
         const SettingsPage = createSection(ctx, t)
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'agent-team-roles:locale')
+        // Session copy + Markdown export, merged from the two local bundles that
+        // used to sit beside this plugin.
+        ctx.effect(() => {
+          if (typeof ctx.contextMenus?.register !== 'function') return undefined
+          const duplicateSession = async (sessionId) => {
+            const response = await fetch('api/session.duplicate', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sessionId, titleSuffix: t('copySessionSuffix') }),
+            })
+            if (!response.ok) throw new Error(`session copy failed: HTTP ${response.status}`)
+            const value = await response.json()
+            const copiedId = value?.sessionId
+            if (typeof copiedId !== 'string' || copiedId === '') throw new Error('session copy returned no id')
+            ctx.contextMenus.notify(t('copySessionDone'), true)
+            try {
+              await ctx.get('sessions')?.refresh?.()
+            } catch {
+              // The copy exists even when the list cannot refresh.
+            }
+            try {
+              ctx.get('uiWorkspace')?.openSession(copiedId)
+            } catch {
+              // Navigation is best-effort.
+            }
+          }
+          const copyTreeMarkdown = async (sessionId) => {
+            const listResponse = await fetch(`api/session.subagent-list?sessionId=${encodeURIComponent(sessionId)}`, { credentials: 'same-origin' })
+            if (!listResponse.ok) throw new Error(`subagent listing failed: HTTP ${listResponse.status}`)
+            const list = await listResponse.json()
+            const entries = Array.isArray(list?.entries) ? list.entries : []
+            const ids = [sessionId, ...entries.map((entry) => entry.id).filter((id) => typeof id === 'string')]
+            const parts = []
+            for (const id of ids) {
+              const markdown = await fetch(`api/session.markdown?sessionId=${encodeURIComponent(id)}`, { credentials: 'same-origin' })
+              if (!markdown.ok) continue
+              const body = await markdown.text()
+              if (typeof body === 'string' && body.trim() !== '') parts.push(body)
+            }
+            if (parts.length === 0) throw new Error('no transcript was produced')
+            const blob = parts.join('\n\n---\n\n')
+            try {
+              await navigator.clipboard.writeText(blob)
+              ctx.contextMenus.notify(t('copyTreeMarkdown'), true)
+            } catch {
+              // Clipboard denial leaves the assembled text unused.
+              throw new Error('clipboard is unavailable')
+            }
+          }
+          return ctx.contextMenus.register({
+            id: 'agent-team-roles.session-copy',
+            target: 'session',
+            order: 350,
+            observe: () => [ctx.locale],
+            resolve: ({ sessionId }) => [
+              {
+                id: 'duplicate',
+                label: t('copySession'),
+                failureLabel: t('copySessionFailed'),
+                run: () => duplicateSession(sessionId),
+              },
+              {
+                id: 'markdown',
+                label: t('copyTreeMarkdown'),
+                failureLabel: t('copySessionFailed'),
+                run: () => copyTreeMarkdown(sessionId),
+              },
+            ],
+          })
+        }, 'agent-team-roles:session-copy-menu')
         ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
           id: NS,
