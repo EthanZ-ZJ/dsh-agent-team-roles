@@ -329,6 +329,9 @@ export const Config = z.object({
     .description('Extra Codex flags (at most 20); controlled arguments such as sandbox/model/cwd are rejected.'),
 })
 
+/** How stale a cached roster may get before a background refresh starts. */
+const ROSTER_SERVE_MS = 1_500
+
 /** Install the plugin's runtime contributions. */
 export function apply(ctx, config) {
   const snapshots = new MemberSnapshots()
@@ -1872,32 +1875,52 @@ export function apply(ctx, config) {
       },
     }), 'agent-team-roles:diag-route')
     // The sidebar compares the Lead's assumed teammates with this live roster.
+    // root session id -> { members, at, pending }: instant answers for a poll
+    // that would otherwise re-walk the durable catalog every few seconds.
+    const rosterCache = new Map()
     scope.effect(() => scope.webServer.register({
       kind: 'exact',
       path: '/agent-team-roles/roster',
       resource: async (request) => {
         const rootId = new URL(request.url).searchParams.get('rootId')
         const agent = ctx.agents.list().find((candidate) => candidate.id === rootId || candidate.session?.id === rootId)
-        if (agent === undefined) {
-          return new Response(JSON.stringify({ members: [] }), {
-            status: 404,
-            headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-          })
-        }
-        try {
-          await teamApi(ctx).refreshMembers(agent)
-        } catch {
-          // A stale roster still beats no roster; the panel marks unknown rows.
-        }
-        const members = leadMemberRows(ctx, agent).map((row) => ({
-          name: typeof row?.name === 'string' ? row.name : '',
-          status: typeof row?.status === 'string' ? row.status : 'unknown',
-          role: typeof row?.role === 'string' ? row.role : '',
-        }))
-        return new Response(JSON.stringify({ members }), {
-          status: 200,
+        const json = (status, body) => new Response(JSON.stringify(body), {
+          status,
           headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
         })
+        if (agent === undefined) return json(404, { members: [] })
+
+        // Reading the durable catalog is the expensive part; the panel polls this
+        // route every few seconds, so answer from the cache and refresh behind
+        // the response once the entry is older than the window below.
+        const id = String(rootId)
+        const now = Date.now()
+        const cached = rosterCache.get(id)
+        const collect = async () => {
+          try {
+            await teamApi(ctx).refreshMembers(agent)
+          } catch {
+            // A stale roster still beats no roster; the panel marks unknown rows.
+          }
+          const rows = leadMemberRows(ctx, agent).map((row) => ({
+            name: typeof row?.name === 'string' ? row.name : '',
+            status: typeof row?.status === 'string' ? row.status : 'unknown',
+            role: typeof row?.role === 'string' ? row.role : '',
+          }))
+          rosterCache.set(id, { members: rows, at: Date.now(), pending: undefined })
+          return rows
+        }
+        if (cached !== undefined && cached.members !== undefined) {
+          if (cached.pending === undefined && now - (cached.at ?? 0) > ROSTER_SERVE_MS) {
+            cached.pending = collect().catch(() => cached.members).finally(() => {
+              const current = rosterCache.get(id)
+              if (current !== undefined) current.pending = undefined
+            })
+          }
+          return json(200, { members: cached.members })
+        }
+        const members = await collect()
+        return json(200, { members })
       },
     }), 'agent-team-roles:roster-route')
     // Late answers for compatibility questions: the native service only accepts

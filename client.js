@@ -4095,6 +4095,12 @@ window.__ModuleLoader__.load({
     }
 
     /** One right-sidebar tab body: Lead status plus every answerable decision. */
+    // Root session id -> last roster rows. The sidebar unmounts a tab when it is
+    // switched away, so component state alone made every switch start blank for
+    // as long as the roster request took. Seeding from here paints instantly and
+    // the regular poll still refreshes it.
+    const leadRosterCache = new Map()
+
     function createLeadStatusBody(ctx, t, lateAnswer) {
       return function LeadStatusBody(props) {
         const sessionId = props.sessionId
@@ -4118,7 +4124,7 @@ window.__ModuleLoader__.load({
         const [drafts, setDrafts] = React.useState(() => ({}))
         const [busy, setBusy] = React.useState('')
         const [feedback, setFeedback] = React.useState({})
-        const [roster, setRoster] = React.useState(null)
+        const [roster, setRoster] = React.useState(() => leadRosterCache.get(sessionId) ?? null)
         const waitingAgents = Array.isArray(status?.waitingOnAgents)
           ? status.waitingOnAgents.filter((name) => typeof name === 'string' && name !== '')
           : []
@@ -4131,7 +4137,10 @@ window.__ModuleLoader__.load({
               .then(async (response) => {
                 if (response === undefined || response === null || response.ok === false) return
                 const data = await response.json()
-                if (alive && Array.isArray(data?.members)) setRoster(data.members)
+                if (alive && Array.isArray(data?.members)) {
+                  leadRosterCache.set(sessionId, data.members)
+                  setRoster(data.members)
+                }
               })
               .catch(() => {
                 // A failed roster read leaves the rows marked unknown.
