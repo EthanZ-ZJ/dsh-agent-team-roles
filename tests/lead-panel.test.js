@@ -477,3 +477,31 @@ test('an incomplete batch cannot be reviewed or confirmed', async () => {
   const review = panel.view.nodes.find(node => node.type === 'button' && textOf(node) === 'Review answers')
   assert.equal(review.props.disabled, true)
 })
+
+test('the panel lists every teammate, not only the ones the Lead waits on', async () => {
+  const panel = await mount()
+  panel.roster.members = [
+    { name: 'se', status: 'idle' },
+    { name: 'dev', status: 'running' },
+    { name: 'pm', status: 'idle' },
+  ]
+  const Body = panel.bodies[0].component
+  const props = bodyProps()
+  props.useProjection = (key, selector) => selector(key === 'agentTeamLeadStatus'
+    ? { ...statusView, waitingOnAgents: ['dev'] }
+    : { goal: null, agentPreset: 'team-lead', userQuestions: { timed: true, questions: { active: [], settled: [] } }, inbox: {} }[key])
+  await panel.view.settle(Body, props)
+  const text = panel.view.nodes.map(textOf).join(' ')
+
+  // The whole roster renders, including a member the Lead never recorded.
+  assert.match(text, /Team members/)
+  assert.match(text, /1\/3/)
+  assert.match(text, /pm · idle/)
+  assert.match(text, /se · idle/)
+  assert.match(text, /dev · running/)
+  // Only the recorded wait carries the marker.
+  const waitingRows = panel.view.nodes.filter((node) => node.type === 'p'
+    && /dev · running/.test(textOf(node))
+    && /waiting/.test(textOf(node)))
+  assert.equal(waitingRows.length, 1, 'the awaited member is marked waiting')
+})

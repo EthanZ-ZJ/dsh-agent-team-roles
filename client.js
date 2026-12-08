@@ -207,6 +207,9 @@ window.__ModuleLoader__.load({
       leadAgentStopped: '已空闲 · 等待可能失效',
       leadAgentMissing: '未找到成员',
       leadAgentUnknown: '状态未知',
+      leadAgentIdle: '待命',
+      leadTeamTitle: '团队成员',
+      leadTeamWaiting: '等待中',
       leadDecisionCount: '{count} 项待决定',
       leadDecisionMulti: '可选择多项。',
       leadDecisionPro: '优点：',
@@ -548,6 +551,9 @@ window.__ModuleLoader__.load({
       leadAgentStopped: 'idle · wait may be stale',
       leadAgentMissing: 'member not found',
       leadAgentUnknown: 'status unknown',
+      leadAgentIdle: 'idle',
+      leadTeamTitle: 'Team members',
+      leadTeamWaiting: 'waiting',
       leadDecisionCount: '{count} awaiting a decision',
       leadDecisionMulti: 'You can choose more than one.',
       leadDecisionPro: 'Pro:',
@@ -4132,10 +4138,10 @@ window.__ModuleLoader__.load({
               })
           }
           load()
-          if (waitingAgentsKey === '' || typeof window.setInterval !== 'function') {
-            return () => { alive = false }
-          }
-          const timer = window.setInterval(load, 20_000)
+          // The panel reports every teammate's live state, so it keeps polling
+          // while mounted instead of waiting for the Lead to record a wait.
+          if (typeof window.setInterval !== 'function') return () => { alive = false }
+          const timer = window.setInterval(load, 3_000)
           return () => {
             alive = false
             window.clearInterval?.(timer)
@@ -4494,9 +4500,35 @@ window.__ModuleLoader__.load({
             ? t('leadAgentUnknown')
             : state === 'missing' ? t('leadAgentMissing') : t('leadAgentStopped'))
 
+        const rosterRows = Array.isArray(roster)
+          ? roster.filter((row) => row !== null && typeof row === 'object' && typeof row.name === 'string' && row.name !== '')
+          : []
+        const rosterRunning = rosterRows.filter((row) => row.status === 'running').length
+        const teamRowText = (state) => (state === 'running'
+          ? t('leadAgentRunning')
+          : state === 'unknown' ? t('leadAgentUnknown') : t('leadAgentIdle'))
+        const teamSection = rosterRows.length === 0 ? null : h('section', { key: 'team', className: 'atr-lp__section' }, [
+          h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
+            h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('leadTeamTitle')),
+            h('span', { key: 'count', className: 'atr-lp__count' }, `${rosterRunning}/${rosterRows.length}`),
+          ]),
+          h('div', { key: 'rows', className: 'atr-lp__deps' }, rosterRows.map((row) => {
+            const name = row.name
+            const state = row.status === 'running' ? 'running' : typeof row.status === 'string' ? 'idle' : 'unknown'
+            return h('p', { key: name, className: 'atr-lp-agent' }, [
+              h('span', { key: 'dot', className: `atr-lp__dot atr-lp__dot--${agentTone(state)}`, 'aria-hidden': true }),
+              h('span', { key: 'text' }, `${name} · ${teamRowText(state)}`),
+              waitingAgents.includes(name)
+                ? h('span', { key: 'wait', className: 'atr-lp__count' }, t('leadTeamWaiting'))
+                : null,
+            ])
+          })),
+        ])
+
         return h('div', { className: 'atr-lp' }, [
           h('style', { key: 'style' }, LEAD_PANEL_CSS),
           statusCard,
+          teamSection,
           h('hr', { key: 'rule', className: 'atr-lp__rule' }),
           h('section', { key: 'needs', className: 'atr-lp__section' }, [
             h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
