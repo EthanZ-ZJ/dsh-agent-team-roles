@@ -478,7 +478,7 @@ test('an incomplete batch cannot be reviewed or confirmed', async () => {
   assert.equal(review.props.disabled, true)
 })
 
-test('the panel lists every teammate, not only the ones the Lead waits on', async () => {
+test('the panel lists every teammate and opens a report on demand', async () => {
   const panel = await mount()
   panel.roster.members = [
     { name: 'se', status: 'idle' },
@@ -504,20 +504,70 @@ test('the panel lists every teammate, not only the ones the Lead waits on', asyn
     goal: null,
   }[key])
   await panel.view.settle(Body, props)
-  const text = panel.view.nodes.map(textOf).join(' ')
+  const collapsed = panel.view.nodes.map(textOf).join(' ')
 
-  // Every role from the projection renders, including one the Lead never recorded.
-  assert.match(text, /Team members/)
-  assert.match(text, /1\/3/)
-  assert.match(text, /产品经理/)
-  assert.match(text, /SE/)
-  assert.match(text, /正在改结算页/)
-  // The report from the projection renders with its role.
-  assert.match(text, /正在改结算页/)
-  // A member without any report shows the empty hint rather than a blank row.
-  assert.match(text, /no report yet/)
-  // The awaited member still carries the marker somewhere in its card.
-  assert.match(text, /waiting/)
+  // Every role renders as a compact row, including one the Lead never recorded.
+  assert.match(collapsed, /Team members/)
+  assert.match(collapsed, /1\/3/)
+  assert.match(collapsed, /产品经理/)
+  assert.match(collapsed, /SE/)
+  // Detail stays hidden until the row is opened: the panel is a dense list.
+  assert.doesNotMatch(collapsed, /正在改结算页/)
+
+  // Opening the dev row reveals its report.
+  const rows = panel.view.nodes.filter((node) => node.type === 'button'
+    && typeof node.props?.className === 'string'
+    && node.props.className.indexOf('atr-tm-row') >= 0)
+  assert.equal(rows.length, 3, 'one openable row per member: ' + JSON.stringify(
+    panel.view.nodes.filter((node) => node.type === 'button').map((node) => node.props?.className ?? ''),
+  ))
+  const devRow = rows.find((node) => /dev/i.test(textOf(node)))
+  assert.ok(devRow, 'the dev row is present')
+  await devRow.props.onClick({})
+  await panel.view.settle(Body, props)
+  const expanded = panel.view.nodes.map(textOf).join(' ')
+  assert.match(expanded, /正在改结算页/)
 })
+
+test('the team section can switch between the list and the reporting graph', async () => {
+  const panel = await mount()
+  panel.roster.members = [
+    { name: 'dev', status: 'running' },
+    { name: 'tse', status: 'idle' },
+  ]
+  const Body = panel.bodies[0].component
+  const props = bodyProps()
+  props.useProjection = (key, selector) => selector({
+    agentTeamLeadStatus: { ...statusView, waitingOnAgents: [] },
+    agentTeamRoster: {
+      roles: [
+        { id: 'dev', name: 'DEV', description: '', color: '', reportsTo: 'lead' },
+        { id: 'tse', name: 'TSE', description: '', color: '', reportsTo: 'dev' },
+      ],
+      staffed: [],
+      reports: [],
+    },
+    agentPreset: 'team-lead',
+    userQuestions: { timed: true, questions: { active: [], settled: [] } },
+    inbox: {},
+    goal: null,
+  }[key])
+  await panel.view.settle(Body, props)
+
+  const graphButton = panel.view.nodes.find((node) => node.type === 'button' && /graph/i.test(textOf(node)))
+  assert.ok(graphButton, 'the graph switch exists')
+  await graphButton.props.onClick({})
+  await panel.view.settle(Body, props)
+
+  const nodes = panel.view.nodes.map(textOf).join(' ')
+  assert.match(nodes, /Lead/)
+  // The nested role draws a node and an edge, so the drawing follows reportsTo.
+  const circles = panel.view.nodes.filter((node) => node.type === 'circle')
+  assert.ok(circles.length >= 2, 'one node per role')
+  const lines = panel.view.nodes.filter((node) => node.type === 'line')
+  assert.ok(lines.length >= 2, 'one edge per role')
+})
+
+
 
 

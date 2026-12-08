@@ -221,6 +221,9 @@ window.__ModuleLoader__.load({
       leadTeamIdle: '待命',
       leadTeamWorking: '进行中',
       leadTeamNoReport: '还没有汇报',
+      leadTeamListView: '列表',
+      leadTeamGraphView: '图谱',
+      leadTeamExpand: '展开',
       leadTeamEvidence: '证据',
       leadDecisionCount: '{count} 项待决定',
       leadDecisionMulti: '可选择多项。',
@@ -577,6 +580,9 @@ window.__ModuleLoader__.load({
       leadTeamIdle: 'idle',
       leadTeamWorking: 'working',
       leadTeamNoReport: 'no report yet',
+      leadTeamListView: 'list',
+      leadTeamGraphView: 'graph',
+      leadTeamExpand: 'expand',
       leadTeamEvidence: 'evidence',
       leadDecisionCount: '{count} awaiting a decision',
       leadDecisionMulti: 'You can choose more than one.',
@@ -3991,21 +3997,41 @@ window.__ModuleLoader__.load({
 
     /** Panel styling lives in one scoped block so hover, focus and reduced motion stay out of inline styles. */
     const LEAD_MEMBER_CSS = [
-      '.atr-lp-member{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:8px;',
-      'border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-l1);margin-bottom:6px}',
-      '.atr-lp-member__head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
-      '.atr-lp-member__name{font-weight:600}',
-      '.atr-lp-member__role{font-size:11px;opacity:.65}',
-      '.atr-lp-member[data-state="running"] .atr-lp__dot--live{animation:atr-pulse 1.4s ease-in-out infinite}',
-      '@keyframes atr-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.82)}}',
-      '.atr-lp-pill{font-size:11px;padding:1px 6px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1)}',
-      '.atr-lp-pill--blocked{border-color:#c0564a;color:#c0564a}',
-      '.atr-lp-pill--done{border-color:#2f7d4f;color:#2f7d4f}',
-      '.atr-lp-member__summary{font-size:12px;line-height:1.45;opacity:.9;word-break:break-word}',
-      '.atr-lp-member__summary--empty{opacity:.5;font-style:italic}',
-      '.atr-lp-member__blockers{font-size:12px;color:#c0564a;line-height:1.4}',
-      '.atr-lp-member__evidence{font-size:11px;opacity:.7;word-break:break-all}',
-      '.atr-lp-member__at{font-size:10px;opacity:.5;text-align:right}',
+      '.atr-tm-list{display:flex;flex-direction:column;gap:1px}',
+      '.atr-tm-item{border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.atr-tm-item:last-child{border-bottom:none}',
+      '.atr-tm-row{display:flex;align-items:center;gap:8px;width:100%;padding:6px 2px;background:none;',
+      'border:0;cursor:pointer;text-align:left;color:inherit;font:inherit;border-radius:6px}',
+      '.atr-tm-row:hover{background:var(--dsw-alias-bg-l2)}',
+      '.atr-tm-dot{width:8px;height:8px;border-radius:999px;flex:none;background:var(--dsw-alias-border-l2)}',
+      '.atr-tm-dot--running{background:#2f7d4f;animation:atr-pulse 1.4s ease-in-out infinite}',
+      '.atr-tm-dot--idle{background:var(--dsw-alias-border-l2)}',
+      '.atr-tm-dot--unknown{background:transparent;border:1px solid var(--dsw-alias-border-l2)}',
+      '@keyframes atr-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.78)}}',
+      '.atr-tm-name{font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.atr-tm-wait{font-size:10px;opacity:.6;margin-left:auto;margin-right:6px}',
+      '.atr-tm-pill{font-size:10px;padding:1px 6px;border-radius:999px;flex:none;margin-left:auto;',
+      'border:1px solid var(--dsw-alias-border-l1);opacity:.85}',
+      '.atr-tm-pill--blocked{border-color:#c0564a;color:#c0564a;opacity:1}',
+      '.atr-tm-pill--done{border-color:#2f7d4f;color:#2f7d4f;opacity:1}',
+      '.atr-tm-detail{padding:2px 2px 8px 16px;display:flex;flex-direction:column;gap:3px}',
+      '.atr-tm-detail__text{font-size:12px;line-height:1.5;opacity:.9;word-break:break-word;margin:0}',
+      '.atr-tm-detail__empty{font-size:12px;opacity:.45;font-style:italic;margin:0}',
+      '.atr-tm-detail__blocked{font-size:12px;color:#c0564a;margin:0}',
+      '.atr-tm-detail__meta{font-size:11px;opacity:.65;margin:0;word-break:break-all}',
+      '.atr-tm-switch{margin-left:6px;display:inline-flex;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;overflow:hidden}',
+      '.atr-tm-switch__btn{font-size:10px;padding:1px 7px;border:0;background:none;color:inherit;opacity:.55;cursor:pointer;font:inherit}',
+      '.atr-tm-switch__btn.is-on{background:var(--dsw-alias-bg-l2);opacity:1;font-weight:600}',
+      '.atr-tm-graph{padding:4px 0 8px}',
+      '.atr-tm-svg{width:100%;height:auto;display:block;overflow:visible}',
+      '.atr-tm-svg-lead{font-size:5px;opacity:.6;fill:currentColor}',
+      '.atr-tm-svg-label{font-size:4px;fill:currentColor;opacity:.85}',
+      '.atr-tm-edge{stroke:var(--dsw-alias-border-l1);stroke-width:1;fill:none}',
+      '.atr-tm-circle{fill:var(--dsw-alias-bg-l1);stroke:var(--dsw-alias-border-l2);stroke-width:1.2;vector-effect:non-scaling-stroke}',
+      '.atr-tm-node--running .atr-tm-circle{stroke:#2f7d4f;stroke-width:2}',
+      '.atr-tm-node--blocked .atr-tm-circle{stroke:#c0564a;stroke-width:2}',
+      '.atr-tm-node--done .atr-tm-circle{stroke:#2f7d4f}',
+      '.atr-tm-node:hover .atr-tm-circle{fill:var(--dsw-alias-bg-l2)}',
     ].join('\\n')
 
     const LEAD_PANEL_CSS = `
@@ -4170,6 +4196,8 @@ window.__ModuleLoader__.load({
         const [busy, setBusy] = React.useState('')
         const [feedback, setFeedback] = React.useState({})
         const [roster, setRoster] = React.useState(() => leadRosterCache.get(sessionId) ?? null)
+        const [teamView, setTeamView] = React.useState('list')
+        const [openMember, setOpenMember] = React.useState('')
         // Projection rows only know staffing, not residency; the running flag is
         // merged in from the live row of the same name.
         const projectionRows = (() => {
@@ -4597,54 +4625,173 @@ window.__ModuleLoader__.load({
         const teamRowText = (state) => (state === 'running'
           ? t('leadAgentRunning')
           : state === 'unknown' ? t('leadAgentUnknown') : t('leadAgentIdle'))
+        const teamStateOf = (row) => (row.status === 'running'
+          ? 'running'
+          : typeof row.status === 'string' ? 'idle' : 'unknown')
+        const teamPillOf = (row) => {
+          const latest = latestReportOf(typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : row.name)
+          if (latest === undefined) return { text: teamRowText(teamStateOf(row)), tone: 'plain' }
+          if (latest.status === 'blocked') return { text: t('leadTeamBlocked'), tone: 'blocked' }
+          if (latest.status === 'done') return { text: t('leadTeamDone'), tone: 'done' }
+          if (latest.status === 'in_progress') return { text: t('leadTeamWorking'), tone: 'plain' }
+          return { text: t('leadTeamIdle'), tone: 'plain' }
+        }
+        const isAwaited = (row) => waitingAgents.includes(row.name)
+          || waitingAgents.includes(typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : row.name)
+
+        // One line per member: dot, name, state pill, and the report count when
+        // there is one. Detail opens under the line instead of occupying the panel.
+        const teamListRows = rosterRows.map((row) => {
+          const roleId = typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : row.name
+          const state = teamStateOf(row)
+          const pill = teamPillOf(row)
+          const latest = latestReportOf(roleId)
+          const open = openMember === row.name
+          const accent = typeof row.color === 'string' && row.color !== '' ? row.color : ''
+          return h('div', { key: row.name, className: 'atr-tm-item', 'data-state': state, 'data-open': open ? '1' : '0' }, [
+            h('button', {
+              key: 'row',
+              type: 'button',
+              className: 'atr-tm-row',
+              'aria-expanded': open ? 'true' : 'false',
+              onClick: () => setOpenMember(open ? '' : row.name),
+            }, [
+              h('span', {
+                key: 'dot',
+                className: `atr-tm-dot atr-tm-dot--${state}`,
+                'aria-hidden': true,
+                ...(accent === '' ? {} : { style: { background: accent } }),
+              }),
+              h('span', { key: 'name', className: 'atr-tm-name' }, row.name),
+              isAwaited(row) ? h('span', { key: 'wait', className: 'atr-tm-wait' }, t('leadTeamWaiting')) : null,
+              h('span', { key: 'pill', className: `atr-tm-pill atr-tm-pill--${pill.tone}` }, pill.text),
+            ]),
+            open ? h('div', { key: 'detail', className: 'atr-tm-detail' }, [
+              h('p', {
+                key: 'summary',
+                className: latest === undefined || latest.summary === ''
+                  ? 'atr-tm-detail__empty' : 'atr-tm-detail__text',
+              }, latest === undefined || latest.summary === '' ? t('leadTeamNoReport') : latest.summary),
+              latest?.blockers ? h('p', { key: 'blockers', className: 'atr-tm-detail__blocked' }, `⛔ ${latest.blockers}`) : null,
+              latest?.evidence ? h('p', { key: 'evidence', className: 'atr-tm-detail__meta' }, `${t('leadTeamEvidence')}：${latest.evidence}`) : null,
+              latest?.next ? h('p', { key: 'next', className: 'atr-tm-detail__meta' }, `→ ${latest.next}`) : null,
+            ]) : null,
+          ])
+        })
+
+        // Reporting-line graph: lead on top, then one row per depth. Edges come
+        // from reportsTo, so the drawing follows the organisation, not the order.
+        const graphNodes = (() => {
+          const byId = new Map()
+          for (const row of rosterRows) {
+            const id = typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : row.name
+            byId.set(id, row)
+          }
+          const parentOf = (id) => {
+            const role = Array.isArray(rosterProjectionValue?.roles)
+              ? rosterProjectionValue.roles.find((entry) => entry?.id === id)
+              : undefined
+            const parent = typeof role?.reportsTo === 'string' && role.reportsTo !== '' ? role.reportsTo : 'lead'
+            return parent === id || !byId.has(parent) ? 'lead' : parent
+          }
+          const depthOf = (id) => {
+            let depth = 0
+            let cursor = id
+            const seen = new Set([id])
+            while (depth < 6) {
+              const parent = parentOf(cursor)
+              if (parent === 'lead') break
+              if (seen.has(parent)) break
+              seen.add(parent)
+              cursor = parent
+              depth += 1
+            }
+            return depth
+          }
+          const rows = []
+          for (const [id, row] of byId) rows.push({ id, row, depth: depthOf(id) })
+          rows.sort((left, right) => left.depth - right.depth || left.id.localeCompare(right.id))
+          const widths = []
+          for (const entry of rows) widths[entry.depth] = (widths[entry.depth] ?? 0) + 1
+          const placed = []
+          const cursorOf = new Map()
+          for (const entry of rows) {
+            const total = widths[entry.depth] ?? 1
+            const index = cursorOf.get(entry.depth) ?? 0
+            cursorOf.set(entry.depth, index + 1)
+            const x = ((index + 1) / (total + 1)) * 100
+            const y = 18 + entry.depth * 52
+            placed.push({ ...entry, x, y })
+          }
+          const maxDepth = placed.reduce((max, entry) => Math.max(max, entry.depth), 0)
+          return { placed, height: 40 + maxDepth * 52 }
+        })()
+
+        const teamGraph = rosterRows.length === 0 ? null : h('div', { key: 'graph', className: 'atr-tm-graph' }, [
+          h('svg', {
+            key: 'svg',
+            viewBox: `0 0 100 ${graphNodes.height}`,
+            preserveAspectRatio: 'none',
+            className: 'atr-tm-svg',
+            role: 'img',
+            'aria-label': t('leadTeamGraphView'),
+          }, [
+            h('text', { key: 'lead', x: 50, y: 10, className: 'atr-tm-svg-lead', 'text-anchor': 'middle' }, 'Lead'),
+            ...graphNodes.placed.map((entry) => {
+              const parent = graphNodes.placed.find((candidate) => candidate.id === (() => {
+                const role = Array.isArray(rosterProjectionValue?.roles)
+                  ? rosterProjectionValue.roles.find((row) => row?.id === entry.id)
+                  : undefined
+                const reportsTo = typeof role?.reportsTo === 'string' && role.reportsTo !== '' ? role.reportsTo : 'lead'
+                return reportsTo === entry.id ? 'lead' : reportsTo
+              })())
+              const x1 = parent === undefined ? 50 : parent.x
+              const y1 = parent === undefined ? 14 : parent.y + 6
+              return h('line', {
+                key: `edge:${entry.id}`,
+                x1, y1, x2: entry.x, y2: entry.y - 6,
+                className: 'atr-tm-edge',
+                'vector-effect': 'non-scaling-stroke',
+              })
+            }),
+            ...graphNodes.placed.map((entry) => {
+              const state = teamStateOf(entry.row)
+              const pill = teamPillOf(entry.row)
+              return h('g', {
+                key: `node:${entry.id}`,
+                className: `atr-tm-node atr-tm-node--${state} atr-tm-node--${pill.tone}`,
+                onClick: () => setOpenMember(openMember === entry.row.name ? '' : entry.row.name),
+                style: { cursor: 'pointer' },
+              }, [
+                h('circle', { key: 'c', cx: entry.x, cy: entry.y, r: 6, className: 'atr-tm-circle' }),
+                h('text', { key: 't', x: entry.x, y: entry.y + 15, className: 'atr-tm-svg-label', 'text-anchor': 'middle' }, entry.row.name),
+              ])
+            }),
+          ]),
+        ])
+
         const teamSection = rosterRows.length === 0 ? null : h('section', { key: 'team', className: 'atr-lp__section' }, [
           h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
             h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('leadTeamTitle')),
             h('span', { key: 'count', className: 'atr-lp__count' }, `${rosterRunning}/${rosterRows.length}`),
+            h('span', { key: 'switch', className: 'atr-tm-switch' }, [
+              h('button', {
+                key: 'list',
+                type: 'button',
+                className: teamView === 'list' ? 'atr-tm-switch__btn is-on' : 'atr-tm-switch__btn',
+                'aria-pressed': teamView === 'list' ? 'true' : 'false',
+                onClick: () => setTeamView('list'),
+              }, t('leadTeamListView')),
+              h('button', {
+                key: 'graph',
+                type: 'button',
+                className: teamView === 'graph' ? 'atr-tm-switch__btn is-on' : 'atr-tm-switch__btn',
+                'aria-pressed': teamView === 'graph' ? 'true' : 'false',
+                onClick: () => setTeamView('graph'),
+              }, t('leadTeamGraphView')),
+            ]),
           ]),
-          h('div', { key: 'rows', className: 'atr-lp__deps' }, rosterRows.map((row) => {
-            const name = row.name
-            const roleId = typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : name
-            const state = row.status === 'running' ? 'running' : typeof row.status === 'string' ? 'idle' : 'unknown'
-            const latest = latestReportOf(roleId)
-            const pill = latest === undefined
-              ? teamRowText(state)
-              : latest.status === 'blocked' ? t('leadTeamBlocked')
-                : latest.status === 'done' ? t('leadTeamDone')
-                  : latest.status === 'in_progress' ? t('leadTeamWorking')
-                    : t('leadTeamIdle')
-            const pillTone = latest?.status === 'blocked' ? 'blocked' : latest?.status === 'done' ? 'done' : 'plain'
-            const accent = typeof row.color === 'string' && row.color !== '' ? row.color : ''
-            return h('article', { key: name, className: 'atr-lp-member', 'data-state': state }, [
-              h('div', { key: 'head', className: 'atr-lp-member__head' }, [
-                h('span', {
-                  key: 'dot',
-                  className: `atr-lp__dot atr-lp__dot--${agentTone(state)}`,
-                  'aria-hidden': true,
-                  ...(accent === '' ? {} : { style: { background: accent } }),
-                }),
-                h('span', { key: 'name', className: 'atr-lp-member__name' }, name),
-                roleId !== name ? h('span', { key: 'role', className: 'atr-lp-member__role' }, roleId) : null,
-                h('span', { key: 'pill', className: `atr-lp-pill atr-lp-pill--${pillTone}` }, pill),
-                // waitingOnAgents carries member names (the role id by default), while
-                // the projection row may carry a display title; check both.
-                (waitingAgents.includes(name) || waitingAgents.includes(roleId))
-                  ? h('span', { key: 'wait', className: 'atr-lp__count' }, t('leadTeamWaiting'))
-                  : null,
-              ]),
-              h('p', {
-                key: 'summary',
-                className: latest === undefined || latest.summary === ''
-                  ? 'atr-lp-member__summary atr-lp-member__summary--empty'
-                  : 'atr-lp-member__summary',
-              }, latest === undefined || latest.summary === '' ? t('leadTeamNoReport') : latest.summary),
-              latest?.blockers ? h('p', { key: 'blockers', className: 'atr-lp-member__blockers' }, `⛔ ${latest.blockers}`) : null,
-              latest?.evidence ? h('p', { key: 'evidence', className: 'atr-lp-member__evidence' },
-                `${t('leadTeamEvidence')}：${latest.evidence}`) : null,
-              latest?.at ? h('p', { key: 'at', className: 'atr-lp-member__at' },
-                new Date(latest.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : null,
-            ])
-          })),
+          teamView === 'graph' ? teamGraph : h('div', { key: 'rows', className: 'atr-tm-list' }, teamListRows),
         ])
 
         return h('div', { className: 'atr-lp' }, [
