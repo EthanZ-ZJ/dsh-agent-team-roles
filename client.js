@@ -4585,11 +4585,14 @@ window.__ModuleLoader__.load({
         }
         const latestReportOf = (roleId) => reportsByRole.get(roleId)
 
-        const rosterRows = projectionRows !== null
+        // The projection only wins when it actually carries roles; an empty one
+        // (registered but no roster record written yet) must not blank the panel.
+        const liveRosterRows = Array.isArray(roster)
+          ? roster.filter((row) => row !== null && typeof row === 'object' && typeof row.name === 'string' && row.name !== '')
+          : []
+        const rosterRows = projectionRows !== null && projectionRows.length > 0
           ? projectionRows
-          : (Array.isArray(roster)
-            ? roster.filter((row) => row !== null && typeof row === 'object' && typeof row.name === 'string' && row.name !== '')
-            : [])
+          : liveRosterRows
         const rosterRunning = rosterRows.filter((row) => row.status === 'running').length
         const teamRowText = (state) => (state === 'running'
           ? t('leadAgentRunning')
