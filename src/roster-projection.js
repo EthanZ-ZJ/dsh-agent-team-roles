@@ -14,7 +14,7 @@
  *   plugin:agent-team-roles/report  { roleId, status, summary, evidence?, blockers?, next? }
  */
 
-import z from '@deepseek-ai/schemastery'
+import { z } from 'zod'
 
 /** Event type prefix this projection owns. */
 export const ROSTER_PREFIX = 'plugin:agent-team-roles/'

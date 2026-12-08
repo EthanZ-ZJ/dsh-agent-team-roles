@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-team-roles",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Role presets and self-updating role memory for DeepSeek Harness Agent Teams.",
   "type": "module",
   "license": "MIT",
