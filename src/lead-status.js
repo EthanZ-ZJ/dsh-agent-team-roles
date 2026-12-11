@@ -3,32 +3,62 @@ import { z } from 'zod'
 export const LEAD_STATUS_TOOL = 'update_lead_status'
 const STATUS_KIND = 'agent-team-lead-status'
 const FIELDS = {
-  goal: { limit: 240, description: 'The outcome the user is pursuing in this session, as one sentence the user would recognize (max 240 characters). Keep it stable across turns.' },
-  summary: { limit: 360, description: 'What the latest round changed, verified, or found blocked, with the evidence you actually have (max 360 characters).' },
-  next: { limit: 240, description: 'The single next action YOU will take. Leave empty when nothing is next; never use it as the only record of something the user must decide (max 240 characters).' },
+  goal: { limit: 400, description: 'The outcome the user is pursuing in this session, as one sentence the user would recognize (up to 400 characters; longer text is truncated). Keep it stable across turns.' },
+  summary: { limit: 1200, description: 'What the latest round changed, verified, or found blocked, with the evidence you actually have (up to 1200 characters; longer text is truncated rather than rejected).' },
+  next: { limit: 400, description: 'The single next action YOU will take. Leave empty when nothing is next; never use it as the only record of something the user must decide (up to 400 characters).' },
 }
-const WAITING = { limit: 5, textLimit: 140 }
-const WAITING_AGENTS = { limit: 3, textLimit: 64 }
+const WAITING = { limit: 8, textLimit: 200 }
+const WAITING_AGENTS = { limit: 6, textLimit: 64 }
 const memberName = z.string().min(1).max(WAITING_AGENTS.textLimit)
   .regex(/^[a-z][a-z0-9-]{0,63}$/, 'Use a teammate target such as "se" or "dev-2".')
 const REQUIRED_FIELDS = ['goal', 'summary']
-const plainText = (min, max) => z.string().min(min).max(max)
-  .regex(/^[^\u0000-\u001F\u007F-\u009F\u2028\u2029]*$/u, 'Use one line of plain text.')
-  .refine((text) => text === text.trim(), 'Use trimmed text.')
-const waitingText = plainText(1, WAITING.textLimit)
+/**
+ * Normalize one text field so a status update never fails on formatting.
+ *
+ * Newlines and control characters collapse to single spaces, the result is
+ * trimmed, and anything past `max` is cut with an ellipsis. The panel renders
+ * one line per block, so a hard-wrapped answer is folded rather than rejected.
+ */
+export function normalizeStatusText(value, max) {
+  const flat = String(value ?? '')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]+/gu, ' ')
+    .replace(/\s{2,}/gu, ' ')
+    .trim()
+  if (max <= 0) return flat
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`
+}
+
+/** Field schema that clamps to `max` characters instead of rejecting. */
+const clampedText = (max, min = 0) => z.preprocess(
+  (value) => normalizeStatusText(value, max),
+  z.string().min(min),
+)
+const waitingText = clampedText(WAITING.textLimit, 1)
 const statusFields = z.strictObject({
-  goal: plainText(1, FIELDS.goal.limit),
-  summary: plainText(1, FIELDS.summary.limit),
-  next: plainText(0, FIELDS.next.limit),
+  goal: clampedText(FIELDS.goal.limit, 1),
+  summary: clampedText(FIELDS.summary.limit, 1),
+  next: clampedText(FIELDS.next.limit),
   waitingOn: z.array(waitingText).max(WAITING.limit).optional(),
   waitingOnAgents: z.array(memberName).max(WAITING_AGENTS.limit).optional(),
 })
+/** Keep the first `limit` entries: an over-long list is trimmed, not rejected. */
+const clampList = (limit) => z.preprocess(
+  (value) => (Array.isArray(value) ? value.slice(0, limit) : []),
+  z.array(z.unknown()),
+)
+
 const argsSchema = z.strictObject({
-  goal: z.string().max(FIELDS.goal.limit).trim().pipe(statusFields.shape.goal),
-  summary: z.string().max(FIELDS.summary.limit).trim().pipe(statusFields.shape.summary),
-  next: z.string().max(FIELDS.next.limit).trim().pipe(statusFields.shape.next).default(''),
-  waitingOn: z.array(z.string().max(WAITING.textLimit).trim().pipe(waitingText)).max(WAITING.limit).default([]),
-  waitingOnAgents: z.array(memberName).max(WAITING_AGENTS.limit).default([]),
+  goal: clampedText(FIELDS.goal.limit, 1),
+  summary: clampedText(FIELDS.summary.limit, 1),
+  next: clampedText(FIELDS.next.limit),
+  waitingOn: z.preprocess(
+    (value) => (Array.isArray(value) ? value.slice(0, WAITING.limit) : []),
+    z.array(z.preprocess((entry) => normalizeStatusText(entry, WAITING.textLimit), z.string().min(1))),
+  ).default([]),
+  waitingOnAgents: z.preprocess(
+    (value) => (Array.isArray(value) ? value.slice(0, WAITING_AGENTS.limit) : []),
+    z.array(memberName),
+  ).default([]),
 })
 const resultSchema = statusFields.extend({ kind: z.literal(STATUS_KIND) })
 const position = z.number().int().nonnegative()

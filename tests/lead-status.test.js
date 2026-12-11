@@ -118,7 +118,12 @@ test('assumed teammate targets are validated and folded for the roster check', a
   }, { agent: lead })
   assert.deepEqual(value.waitingOnAgents, ['se', 'dev-2'])
   await assert.rejects(tool.execute({ goal: 'x', summary: 'y', waitingOnAgents: ['SE'] }, { agent: lead }))
-  await assert.rejects(tool.execute({ goal: 'x', summary: 'y', waitingOnAgents: ['a', 'b', 'c', 'd'] }, { agent: lead }))
+  // More than six targets is trimmed rather than refused: losing a status
+  // update to a list length is worse than reporting the first six.
+  const trimmedAgents = await tool.execute({
+    goal: 'x', summary: 'y', waitingOnAgents: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+  }, { agent: lead })
+  assert.deepEqual(trimmedAgents.waitingOnAgents, ['a', 'b', 'c', 'd', 'e', 'f'])
 
   const args = { goal: 'Ship it', summary: 'Dispatched.', next: 'Wait for reports.', waitingOnAgents: ['se'] }
   const state = fold([
@@ -149,7 +154,9 @@ test('the status tool records a bounded plain-text update for the active Lead', 
   assert.equal(value.next, 'Ask about the rollout choice.')
   await assert.rejects(tool.execute({ goal: 'x', summary: 'y', next: '' }, { agent: { id: 'other' } }))
   await assert.rejects(tool.execute({ goal: '', summary: 'y', next: '' }, { agent: lead }))
-  await assert.rejects(tool.execute({ goal: 'x\ny', summary: 'y', next: '' }, { agent: lead }))
+  // A multi-line goal is folded into one line, not rejected.
+  const folded = await tool.execute({ goal: 'x\ny', summary: 'y', next: '' }, { agent: lead })
+  assert.equal(folded.goal, 'x y')
 })
 
 test('a committed update becomes the session view for the current turn', () => {
@@ -187,8 +194,14 @@ test('external dependencies are bounded single-line strings', async () => {
     waitingOn: ['CI: pipeline run (blocks release)', 'Vendor: certificate (blocks HTTPS)'],
   }, { agent: lead })
   assert.deepEqual(value.waitingOn, ['CI: pipeline run (blocks release)', 'Vendor: certificate (blocks HTTPS)'])
-  await assert.rejects(tool.execute({ goal: 'x', summary: 'y', waitingOn: ['a\nb'] }, { agent: lead }))
-  await assert.rejects(tool.execute({ goal: 'x', summary: 'y', waitingOn: ['1', '2', '3', '4', '5', '6'] }, { agent: lead }))
+  // Flattened, not rejected: a wrapped dependency line is normal input.
+  const flattened = await tool.execute({ goal: 'x', summary: 'y', waitingOn: ['a\nb'] }, { agent: lead })
+  assert.deepEqual(flattened.waitingOn, ['a b'])
+  // Eight entries are kept; the ninth is dropped.
+  const trimmedWaiting = await tool.execute({
+    goal: 'x', summary: 'y', waitingOn: ['1', '2', '3', '4', '5', '6', '7', '8', '9'],
+  }, { agent: lead })
+  assert.equal(trimmedWaiting.waitingOn.length, 8)
 })
 
 test('a committed status view carries waitingOn for the panel', () => {
@@ -259,4 +272,27 @@ test('fork-inherited events and other turns do not seed or update the view', () 
     statusResult(2, 1, 1, 1, 'call-1', { kind: 'agent-team-lead-status', goal: 'x', summary: 'y', next: '' }),
   ])
   assert.equal(view(otherTurn), null)
+})
+
+test('over-long text is clamped instead of failing the call', async () => {
+  const lead = { id: 'lead' }
+  const tool = createLeadStatusTool((caller) => caller === lead)
+  const value = await tool.execute({
+    goal: 'g'.repeat(2000),
+    summary: 'x'.repeat(5000),
+    next: 'n'.repeat(2000),
+  }, { agent: lead })
+  assert.equal(value.goal.length, 400, 'goal clamps to its limit')
+  assert.equal(value.summary.length, 1200, 'summary clamps to its limit')
+  assert.equal(value.next.length, 400, 'next clamps to its limit')
+  assert.ok(value.summary.endsWith('…'), 'a clamped value is marked with an ellipsis')
+})
+
+test('a realistic 400-character report is stored whole', async () => {
+  const lead = { id: 'lead' }
+  const tool = createLeadStatusTool((caller) => caller === lead)
+  const report = 'PH 完成 demo 侧 B1+B2 与按钮规格统一，并加规格注释禁止并存；已派 TSE 复跑并逐项核验；DEV 正在收尾。'
+  const value = await tool.execute({ goal: 'Ship the demo', summary: report, next: 'Wait for TSE' }, { agent: lead })
+  assert.equal(value.summary, report, 'a report under the limit is untouched')
+  assert.equal(value.summary.endsWith('…'), false)
 })
