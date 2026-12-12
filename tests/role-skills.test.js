@@ -52,7 +52,7 @@ function fakeAgent() {
 
 /** Point DSH_HOME at a fresh temp directory for one test. */
 async function makeHome(t, roleId = 'se') {
-  const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'dsh-role-skills-'))
+  const home = await fsp.mkdtemp(path.join(await fsp.realpath(os.tmpdir()), 'dsh-role-skills-'))
   const originalHome = process.env.DSH_HOME
   process.env.DSH_HOME = home
   t.after(async () => {

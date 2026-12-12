@@ -14,7 +14,7 @@ export function activeMembers(rows) {
     return lines.join('\n')
   }
   lines.push(
-    'These teammates already exist in this Team. Assign work to them with `send_message` or the Team task board; do not spawn a duplicate just because a member is quiet.',
+    'These teammates already exist in this Team. For project tasks use `spawn_team_member` with the same project and role. Otherwise assign work with `send_message` or the Team task board; do not spawn a duplicate just because a member is quiet.',
   )
   for (const row of rows) {
     const role = row.role
@@ -47,7 +47,7 @@ export function leadCatalog(roles, playbook = '') {
     '',
     'Use `list_team_roles` to inspect the full role definitions. Create a missing role with `create_team_role`; update and delete are Lead-only.',
     '',
-    'Use the role id as the teammate name when the role has no other instance. If a healthy member of the requested role already exists, `spawn_team_member` reuses it and sends the prompt as a task; it creates a new member only when that role has no healthy member. A taken name then gets a numeric suffix.',
+    'Use the role id as the teammate name when the role has no other instance. If a healthy member of the requested role and project already exists, `spawn_team_member` reuses it and sends the prompt as a task; it creates a new member only when that role has no healthy member. A taken name then gets a numeric suffix.',
     '',
     'When the user states a lasting requirement for one role — including "from now on", "always", or "never" — record it with `record_role_feedback`. Do not treat a task-local instruction as a lasting rule.',
     '',

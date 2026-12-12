@@ -20,7 +20,16 @@ window.__ModuleLoader__.load({
       nav: 'Agent 团队角色',
       leadRole: 'Lead（团队领导）',
       title: 'Agent 团队角色',
-      subtitle: '为子 Agent 预设提示词、模型、工具与私有技能；成员在运行中学会的长期要求会出现在这里。',
+      subtitle: '配置团队角色、长期规则和 Lead 的工作方式。',
+      settingsScope: '全局设置', settingsDraft: '未保存', settingsRoles: '角色列表', settingsReadOnly: '当前环境只允许查看设置。',
+      settingsSearch: '搜索名称或 ID', settingsNoMatch: '没有匹配的角色',
+      settingsRouting: '模型与推理', settingsTools: '工具与技能', settingsWorkflow: '任务分派与执行',
+      settingsRouter: '任务路由', settingsAccess: '工具与执行环境',
+      settingsTemplateDraft: '模板仍在编辑。请在「模型链模板」中保存或取消。',
+      settingsGateDraft: '闸门仍在编辑。请先保存或取消这条闸门，再保存引擎设置。',
+      settingsRuleDraft: '规则尚未添加。请先点击「添加规则」，再保存本页。',
+      settingsDiscard: '放弃本页全部修改', settingsDelete: '确认删除角色', settingsDeleteHint: '保存本页后删除角色，关联的规则和闸门需要单独检查。',
+      settingsTemplateSaved: '模型链模板已保存', settingsRetry: '重新加载',
       loading: '正在读取角色配置…',
       roles: '角色',
       rules: '规则',
@@ -129,8 +138,8 @@ window.__ModuleLoader__.load({
       saved: '已保存',
       refresh: '刷新',
       empty: '还没有角色。',
-      generalLocked: 'general 是内置兜底角色，不能删除。',
-      roleId: '角色 ID（同时作为默认 teammate 名称）',
+      generalLocked: 'general 是内置角色，不能修改 ID 或删除。',
+      roleId: '角色 ID',
       roleName: '显示名称',
       description: '职责描述',
       persona: '角色提示词',
@@ -204,9 +213,15 @@ window.__ModuleLoader__.load({
       leadDecisionTitle: '待决定事项',
       leadDecisionNone: '目前没有待决定事项。',
       leadNeedsTitle: '需要你',
-      leadNeedsEmpty: '现在不需要你做什么。',
+      leadNeedsEmpty: '暂无需要你处理的事项',
       leadWaitingTitle: '团队在等',
       leadWaitingHint: '外部依赖，不需要你操作',
+      teamStatusCheck: '自动核对等待中的成员',
+      chatQuestionNudge: '把聊天中的疑问句重新发成提问卡片',
+      projectTasks: '项目任务',
+      projectBoardError: '无法读取项目清单或任务记录',
+      task_assigned: '待接单', task_running: '已接单', task_done: '已报告完成',
+      task_blocked: '受阻', task_failed: '失败', task_cancelled: '已取消', task_stale: '契约已变化',
       leadAgentsTitle: '团队内等待',
       leadAgentsHint: '实时核对',
       leadAgentRunning: '进行中',
@@ -214,6 +229,7 @@ window.__ModuleLoader__.load({
       leadAgentMissing: '未找到成员',
       leadAgentUnknown: '状态未知',
       leadAgentIdle: '待命',
+      leadRosterUnavailable: '团队状态暂时无法刷新，正在重试。',
       leadTeamTitle: '团队成员',
       leadTeamWaiting: '等待中',
       leadTeamBlocked: '受阻',
@@ -265,23 +281,33 @@ window.__ModuleLoader__.load({
       leadDecisionLate: '此问题已超时，仍可补充回答。',
       leadDecisionAsyncHead: '可稍后回答',
       leadDecisionAsyncHint: 'Lead 已继续工作；你的答复会作为补充消息送达，不需要现在决定。',
-      teamTitle: '本群团队', teamMembers: '成员', teamClose: '关闭',
-      gatesModel: '闸门',
+      teamTitle: '团队管理', teamMembers: '成员', teamClose: '关闭',
+      teamProjects: '项目', teamAll: '全部', teamMore: '更多操作', teamBack: '返回成员',
+      teamSettings: '插件设置', teamApplyHint: '将最新角色配置应用到本会话的成员，包括待命成员。可能更新模型和私有技能，保留手动模型选择。',
+      teamApplyConfirm: '确认应用', teamNoChanges: '未更新', teamUnavailable: '成员信息暂不可用，刷新后重试。',
+      teamDetails: '成员详情', teamID: '成员标识', teamReports: '汇报对象', teamScope: '所属项目',
+      teamShared: '团队共享', teamDependencies: '依赖', teamProvider: '模型来源', teamRoutes: '备用模型数',
+      teamNext: '下次激活生效', teamChoose: '请选择项目', teamTask: '初始任务（选填）',
+      teamReuse: '复用成员', teamCreate: '创建成员', teamConfirm: '确认添加', teamSend: '确认派发',
+      teamGateWarning: '停用后，本会话将不再拦截以下操作。请先核对影响范围。',
+      teamGateConfirm: '确认停用', teamGateHistory: '本会话近期变更', teamGatePolicy: '多端模式下，生产制品校验与审批由发布服务独立执行。',
+      gatesModel: '工序闸门',
       gatesTitle: '闸门（本群）',
-      gatesHint: '启停只影响当前会话，重启后恢复全局默认。',
+      teamGatesHint: '启停只影响当前会话，重启后恢复全局默认。',
+      teamGateDetails: '拦截范围与通过条件',
       gatesEmpty: '本群没有配置闸门。',
       gatesEnable: '启用',
       gatesDisable: '停用',
       gatesLoadFailed: '加载失败：',
       gatesToggleFailed: '操作失败：',
-      gateStateOn: 'on',
-      gateStateOffSession: 'off·群',
-      gateStateOffGlobal: 'off·全局',
-      gateStateOnSession: 'on·群',
-      gateStateNa: 'n/a',
+      gateStateOn: '已启用',
+      gateStateOffSession: '本会话已停用',
+      gateStateOffGlobal: '全局已停用',
+      gateStateOnSession: '本会话已启用',
+      gateStateNa: '当前不适用',
 
       membersLead: 'Lead',
-      membersEmpty: '本群还没有成员。',
+      membersEmpty: '暂无成员。',
       membersNoTeam: '当前会话尚未加入团队。',
       membersRefreshFailed: '刷新失败：',
       applySettings: '应用设置',
@@ -299,7 +325,6 @@ window.__ModuleLoader__.load({
       modelSourcePrimary: '主模型',
       modelSourceFallbackAuto: '备用·自动',
       modelSourceFallbackManual: '备用·手动',
-      modelPending: '待激活',
       modelSourceManual: '手动',
       modelSwitch: '切换模型',
       modelCancel: '取消',
@@ -358,20 +383,17 @@ window.__ModuleLoader__.load({
       modelChainTemplatePick: '请先选择一个模板。',
       modelChainTemplateCheckedNone: '请至少勾选一个角色。',
       modelChainTemplateApplied: '已把模板应用到 {count} 个角色；点上方「保存」后写入配置。',
-      ruleHint: 'permanent 会立即进入提示词；candidate 需要重复或在这里确认；session 只在当前会话生效，不会出现在这里。',
+      ruleHint: '保存后，生效的规则会加入对应角色的提示词。候选规则需要进一步确认。这里不显示临时会话规则。',
       history: '历史记忆',
       noHistory: '该角色还没有历史记忆。',
       historyHint: '包含生效、候选和已退役的规则。退役只停止进入提示词，记录会保留在这里。',
-      pullMembers: '拉取成员',
-      pullTitle: '从角色预设拉取成员',
-      pullHint: '不经过模型；同角色已有成员会复用，不再重复创建。留空只做握手（回复 READY，不分析、不提问）。',
-      pullTaskPlaceholder: '可选：初始任务；留空则只回复 READY',
-      pullAction: '拉取',
-      pulling: '拉取中…',
-      pullFailed: '拉取失败：',
-      pullSuccess: '已拉取',
+      pullMembers: '添加成员',
+      pullHint: '同项目同角色的成员会优先复用。任务留空时仅建立连接，已有成员不会收到新任务。',
+      pullTaskPlaceholder: '留空时不派发任务',
+      pulling: '处理中…',
+      pullFailed: '添加失败：',
+      pullSuccess: '成员已就绪',
       pullNoRoles: '没有可用角色。',
-      pullLoadFailed: '读取角色失败：',
       close: '关闭',
     }
 
@@ -379,7 +401,16 @@ window.__ModuleLoader__.load({
       nav: 'Agent team roles',
       leadRole: 'Lead (team lead)',
       title: 'Agent team roles',
-      subtitle: 'Preset a sub-agent prompt, model, tools, and private skills. Lasting requirements learned during a run appear here.',
+      subtitle: 'Configure team roles, long-term rules and how the Lead coordinates work.',
+      settingsScope: 'Global settings', settingsDraft: 'Unsaved', settingsRoles: 'Role list', settingsReadOnly: 'Settings are read-only in this environment.',
+      settingsSearch: 'Search name or ID', settingsNoMatch: 'No matching roles',
+      settingsRouting: 'Models and reasoning', settingsTools: 'Tools and skills', settingsWorkflow: 'Task dispatch and execution',
+      settingsRouter: 'Task routing', settingsAccess: 'Tools and execution environment',
+      settingsTemplateDraft: 'Save or cancel your draft in Model chain templates first.',
+      settingsGateDraft: 'Save or cancel the open gate before saving engine settings.',
+      settingsRuleDraft: 'Add the new rule before saving this page.',
+      settingsDiscard: 'Discard all page edits', settingsDelete: 'Confirm role deletion', settingsDeleteHint: 'Saving this page removes the role. Check related rules and gates separately.',
+      settingsTemplateSaved: 'Model chain templates saved', settingsRetry: 'Retry',
       loading: 'Reading role configuration…',
       roles: 'Roles',
       rules: 'Rules',
@@ -566,6 +597,12 @@ window.__ModuleLoader__.load({
       leadNeedsEmpty: 'Nothing needs you right now.',
       leadWaitingTitle: 'Waiting on',
       leadWaitingHint: 'External, no action from you',
+      teamStatusCheck: 'Verify waiting teammates automatically',
+      chatQuestionNudge: 'Re-ask apparent chat questions through the panel',
+      projectTasks: 'Project tasks',
+      projectBoardError: 'Cannot read product manifest or tasks',
+      task_assigned: 'Awaiting acknowledgement', task_running: 'Accepted', task_done: 'Reported done',
+      task_blocked: 'Blocked', task_failed: 'Failed', task_cancelled: 'Cancelled', task_stale: 'Contract changed',
       leadAgentsTitle: 'Waiting on teammates',
       leadAgentsHint: 'live check',
       leadAgentRunning: 'running',
@@ -573,6 +610,7 @@ window.__ModuleLoader__.load({
       leadAgentMissing: 'member not found',
       leadAgentUnknown: 'status unknown',
       leadAgentIdle: 'idle',
+      leadRosterUnavailable: 'Team status unavailable. Retrying…',
       leadTeamTitle: 'Team members',
       leadTeamWaiting: 'waiting',
       leadTeamBlocked: 'blocked',
@@ -624,10 +662,20 @@ window.__ModuleLoader__.load({
       leadDecisionLate: 'This question timed out and still accepts a follow-up.',
       leadDecisionAsyncHead: 'Answer anytime',
       leadDecisionAsyncHint: 'The Lead has moved on; your answer arrives as a follow-up message, so there is no need to decide now.',
-      teamTitle: 'This team', teamMembers: 'Members', teamClose: 'Close',
+      teamTitle: 'Team management', teamMembers: 'Members', teamClose: 'Close',
+      teamProjects: 'Projects', teamAll: 'All', teamMore: 'More actions', teamBack: 'Back to members',
+      teamSettings: 'Plugin settings', teamApplyHint: 'Apply current role settings to active and idle members in this session. This can update models and private skills. Manual model choices are preserved.',
+      teamApplyConfirm: 'Confirm changes', teamNoChanges: 'Unchanged', teamUnavailable: 'Member data unavailable. Refresh to retry.',
+      teamDetails: 'Member details', teamID: 'Member ID', teamReports: 'Reports to', teamScope: 'Project',
+      teamShared: 'Shared', teamDependencies: 'Depends on', teamProvider: 'Model source', teamRoutes: 'Fallback models',
+      teamNext: 'Applies on next activation', teamChoose: 'Choose a project', teamTask: 'Initial task (optional)',
+      teamReuse: 'Reuse member', teamCreate: 'Create member', teamConfirm: 'Confirm addition', teamSend: 'Assign task',
+      teamGateWarning: 'Disabling this gate removes the following check in this session. Review its scope first.',
+      teamGateConfirm: 'Confirm disable', teamGateHistory: 'Recent changes in this session', teamGatePolicy: 'In multi-project mode, production checks and approval are independent of these gates.',
       gatesModel: 'Gates',
       gatesTitle: 'Gates (this Team)',
-      gatesHint: 'Toggling affects this session only; global defaults return after restart.',
+      teamGatesHint: 'Toggling affects this session only. Global defaults return after restart.',
+      teamGateDetails: 'Blocked actions and requirements',
       gatesEmpty: 'No gates configured for this Team.',
       gatesEnable: 'Enable',
       gatesDisable: 'Disable',
@@ -658,7 +706,6 @@ window.__ModuleLoader__.load({
       modelSourcePrimary: 'primary',
       modelSourceFallbackAuto: 'fallback·auto',
       modelSourceFallbackManual: 'fallback·manual',
-      modelPending: 'pending',
       modelSourceManual: 'manual',
       modelSwitch: 'Switch model',
       modelCancel: 'Cancel',
@@ -721,16 +768,13 @@ window.__ModuleLoader__.load({
       history: 'Memory history',
       noHistory: 'No memory history for this role yet.',
       historyHint: 'Includes active, candidate, and retired rules. Retiring only removes a rule from the prompt; the record stays here.',
-      pullMembers: 'Pull member',
-      pullTitle: 'Pull a teammate from a role preset',
-      pullHint: 'Creates directly without a model turn. An existing member of the same role is reused instead of duplicated. Leave the task empty for a handshake only (reply READY; no analysis or questions).',
-      pullTaskPlaceholder: 'Optional initial task; empty replies READY only',
-      pullAction: 'Pull',
-      pulling: 'Pulling…',
-      pullFailed: 'Pull failed: ',
-      pullSuccess: 'Pulled',
+      pullMembers: 'Add member',
+      pullHint: 'Reuse a matching role in the same project. Leave the task blank to connect without assigning work.',
+      pullTaskPlaceholder: 'Leave blank to connect without a task',
+      pulling: 'Working…',
+      pullFailed: 'Could not add member: ',
+      pullSuccess: 'Member ready',
       pullNoRoles: 'No roles available.',
-      pullLoadFailed: 'Cannot read roles: ',
       close: 'Close',
     }
 
@@ -1341,6 +1385,115 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    const SETTINGS_CSS = `
+.atr-cfg {
+  --cfg-base:var(--dsw-alias-bg-base,Canvas);
+  --cfg-paper:var(--dsw-alias-bg-layer-1,var(--cfg-base));
+  --cfg-soft:var(--dsw-alias-bg-layer-2,#8693a318);
+  --cfg-border:var(--dsw-alias-border-l1,#8997ac38);
+  --cfg-muted:var(--dsw-alias-label-secondary,#66758a);
+  --cfg-focus:var(--dsw-alias-brand-primary,#356bd6);
+  --cfg-selected:color-mix(in srgb,var(--cfg-focus) 8%,var(--cfg-paper));
+  --cfg-danger:var(--dsw-alias-state-error-primary,#c34646);
+  container:settings-pane / inline-size; color:var(--dsw-alias-label-primary,inherit);
+  margin:auto; padding:18px 20px 32px; box-sizing:border-box; max-width:1200px; min-width:0;
+  width:100%; font:inherit; font-size:13px; line-height:1.55; overflow-wrap:anywhere;
+}
+.atr-cfg * { box-sizing:border-box; }
+.atr-cfg fieldset { margin:0; padding:0; border:0; min-width:0; }
+.atr-cfg :where(input,textarea,select,button,label,div,section) { min-width:0; max-width:100%; }
+.atr-cfg :where(button,summary) { cursor:pointer; }
+.atr-cfg button:not(:disabled):hover { filter:brightness(.96); box-shadow:0 0 0 1px var(--cfg-border); }
+.atr-cfg :is(select,textarea,input:not([type=checkbox])) { font:inherit; font-size:13px; line-height:1.5; }
+.atr-cfg :is(button,input,select,textarea,summary):focus-visible { outline:2px solid var(--cfg-focus) !important; outline-offset:1px; }
+.atr-cfg :is(button,input,select,textarea):disabled { opacity:.58; cursor:default; }
+.atr-cfg :is(button,summary,input,select,textarea) { scroll-margin-top:110px; }
+.atr-cfg :is(h2,h3,p) { margin:0; }
+.atr-cfg .atr-cfg-head, .atr-cfg .atr-cfg-actions, .atr-cfg .atr-cfg-title, .atr-cfg .atr-cfg-tabs,
+.atr-cfg .atr-cfg-nav, .atr-cfg .atr-cfg-role, .atr-cfg .atr-cfg-line { display:flex; gap:8px; align-items:center; }
+.atr-cfg-head { justify-content:space-between; margin-bottom:12px; }
+.atr-cfg-title { flex-wrap:wrap; }
+.atr-cfg-title h2 { font-size:19px; font-weight:650; line-height:1.4; }
+.atr-cfg-head p, .atr-cfg-muted { color:var(--cfg-muted); font-size:12px; }
+.atr-cfg-head p { margin-top:4px; }
+.atr-cfg-badge { display:inline-flex; align-items:center; gap:5px; border-radius:6px; padding:2px 7px; color:var(--cfg-muted); background:var(--cfg-soft); font-size:11px; }
+.atr-cfg .atr-cfg-sticky { position:sticky; top:0; z-index:5; background:var(--cfg-base); margin-bottom:15px; }
+.atr-cfg-nav { justify-content:space-between; flex-wrap:wrap; padding:8px 0 12px; border-bottom:1px solid var(--cfg-border); }
+.atr-cfg-tabs { border-radius:10px; padding:3px; background:var(--cfg-soft); }
+.atr-cfg .atr-cfg-tabs { gap:3px; }
+.atr-cfg .atr-cfg-btn, .atr-cfg .atr-cfg-role {
+  display:flex; justify-content:center; align-items:center; gap:6px; font:inherit; line-height:18px; font-size:13px;
+  padding:7px 11px; border:1px solid var(--cfg-border); border-radius:8px; color:inherit; background:var(--cfg-paper);
+}
+.atr-cfg .atr-cfg-btn svg { flex:none; }
+.atr-cfg .atr-cfg-icon { padding:7px; color:var(--cfg-muted); }
+.atr-cfg .atr-cfg-primary { background:var(--cfg-focus); border-color:transparent; color:var(--dsw-alias-bg-base,white); font-weight:600; }
+.atr-cfg-tabs .atr-cfg-btn { border:none; color:var(--cfg-muted); padding:6px 12px; background:transparent; }
+.atr-cfg-tabs .atr-cfg-btn[aria-pressed=true] { color:inherit; font-weight:600; background:var(--cfg-paper); box-shadow:0 1px 3px #0001,0 0 0 1px var(--cfg-border); }
+.atr-cfg-actions { margin-left:auto; flex-wrap:wrap; }
+.atr-cfg-draft { font-size:12px; color:var(--dsw-alias-state-warn-primary,#ae681a); }
+.atr-cfg-feedback { padding:8px 2px; font-size:12px; max-height:22vh; overflow:auto; }
+.atr-cfg-error { color:var(--cfg-danger); }
+.atr-cfg-success { color:var(--dsw-alias-state-success-primary,#148862); }
+.atr-cfg-alert { margin-top:6px; padding:10px 12px; border-radius:10px; background:var(--cfg-soft); }
+.atr-cfg .atr-cfg-line { flex-wrap:wrap; }
+.atr-cfg-roles { display:grid; gap:16px; grid-template-columns:clamp(202px,23%,262px) minmax(0,1fr); align-items:start; }
+.atr-cfg-side { position:sticky; top:70px; padding:10px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr);
+  border-radius:12px; border:1px solid var(--cfg-border); background:var(--cfg-paper); }
+.atr-cfg-side .atr-cfg-line { justify-content:space-between; padding:1px 4px; }
+.atr-cfg-list { display:grid; gap:3px; grid-template-columns:minmax(0,1fr); overflow:auto; scrollbar-width:thin; max-height:clamp(130px, calc(100vh - 320px), 600px); }
+.atr-cfg .atr-cfg-role { width:100%; text-align:left; justify-content:flex-start; gap:9px; padding:8px; border-color:transparent; background:transparent; }
+.atr-cfg .atr-cfg-role:hover { background:var(--cfg-soft); }
+.atr-cfg .atr-cfg-role[aria-pressed=true] { background:var(--cfg-selected); border-color:color-mix(in srgb,var(--cfg-focus) 24%,transparent); }
+.atr-cfg .atr-tm-icon { flex:none; display:grid; place-items:center; width:30px; height:30px; border-radius:8px; background:color-mix(in srgb,var(--role-color) 11%,transparent); color:color-mix(in srgb,var(--role-color) 80%,currentColor); }
+.atr-cfg-role-copy { min-width:0; flex:1; display:grid; gap:1px; }
+.atr-cfg-role-copy > * { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.atr-cfg-role-copy strong { font-weight:550; }
+.atr-cfg .atr-cfg-side .atr-cfg-compact { display:none; }
+.atr-cfg-content { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }
+.atr-cfg-template { border:1px solid var(--cfg-border); border-radius:10px; background:var(--cfg-paper); }
+.atr-cfg-template summary { padding:10px 13px; font-size:13px; font-weight:550; }
+.atr-cfg-template summary span { margin-left:6px; }
+.atr-cfg-group { font-size:14px; font-weight:600; padding-top:14px; border-top:1px solid var(--cfg-border); margin-top:4px; }
+.atr-cfg .atr-cfg-group:first-child { padding-top:0; border:0; }
+.atr-cfg .atr-cfg-toggle { display:flex; align-items:center; gap:7px; font-size:12px; }
+.atr-cfg .atr-cfg-toggle input { flex:none; accent-color:var(--cfg-focus); }
+.atr-cfg-compact { flex:1; min-width:0; }
+@container settings-pane (max-width:800px) {
+  .atr-cfg-roles { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .atr-cfg-side { display:flex; position:static; align-items:center; padding:0; border:none; gap:8px; }
+  .atr-cfg-side .atr-cfg-wide { display:none; }
+  .atr-cfg .atr-cfg-side .atr-cfg-compact { display:block; }
+  .atr-cfg .atr-cfg-tabs .atr-cfg-btn { padding-inline:8px; }
+}
+@container settings-pane (max-width:640px) {
+  .atr-cfg-tabs { width:100%; }
+  .atr-cfg .atr-cfg-tabs .atr-cfg-btn { flex:1 0 auto; font-size:12px; padding-inline:4px; }
+  .atr-cfg-actions { width:100%; justify-content:flex-end; }
+  .atr-cfg-actions .atr-cfg-draft { margin-right:auto; }
+  .atr-cfg-nav { padding:5px 0 8px; }
+  .atr-cfg .atr-cfg-grid { grid-template-columns:minmax(0,1fr) !important; }
+  .atr-cfg .atr-cfg-grid > * { grid-column:1 / -1 !important; }
+  .atr-cfg .atr-cfg-sticky { margin-bottom:10px; }
+}
+@container settings-pane (max-width:430px) {
+  .atr-cfg-tabs svg { display:none; }
+  .atr-cfg-title h2 { font-size:17px; }
+  .atr-cfg .atr-cfg-actions { gap:5px; }
+}
+`
+
+    const settingsGroup = (key, title) => h('h3', { key, className: 'atr-cfg-group' }, title)
+    const settingsIcons = {
+      roles: 'M16 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M17 4a3 3 0 0 1 0 6m1 4q4 1 3 6',
+      rules: 'M9 5h12M9 12h12M9 19h12M2 5l1 1 3-3M2 12l1 1 3-3M2 19l1 1 3-3',
+      engine: 'M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9M6 4h4v4H6zM14 10h4v4h-4zM8 16h4v4H8z',
+      log: 'M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2',
+      refresh: 'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
+      save: 'M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6',
+      close: 'M6 6l12 12M18 6 6 18',
+    }
+
     function createSection(ctx, t) {
       return function SettingsSection({ close } = {}) {
         const [leaving, setLeaving] = React.useState(null)
@@ -1354,14 +1507,20 @@ window.__ModuleLoader__.load({
         const [roles, setRoles] = React.useState([])
         const [rules, setRules] = React.useState([])
         const [templates, setTemplates] = React.useState([])
-        const [selectedRole, setSelectedRole] = React.useState('general')
+        const [selectedRole, setSelectedRole] = React.useState(null)
         const [dirty, setDirty] = React.useState(false)
+        const [draftHint, setDraftHint] = React.useState('')
+        const [ready, setReady] = React.useState(false)
+        const [writable, setWritable] = React.useState(false)
+        const changed = dirty || !!draftHint
         const gatesBaselineRef = React.useRef('[]')
         const [engine, setEngine] = React.useState({
           leadPlaybook: '',
           leadWorkflowMode: 'dispatch-first',
           leadSelfWorkBudget: 3,
           leadPreDispatchBudget: 1,
+          teamStatusCheck: true,
+          chatQuestionNudge: false,
           routerMode: 'model',
           routerProvider: '',
           routerModel: '',
@@ -1379,7 +1538,7 @@ window.__ModuleLoader__.load({
         })
         const dirtyRef = React.useRef(false)
         const busyRef = React.useRef(false)
-        React.useEffect(() => { dirtyRef.current = dirty }, [dirty])
+        React.useEffect(() => { dirtyRef.current = changed }, [changed])
         React.useEffect(() => { busyRef.current = busy }, [busy])
 
         /** Adopt one settings view into every local slice. */
@@ -1394,6 +1553,8 @@ window.__ModuleLoader__.load({
             leadPlaybook: typeof view.value?.leadPlaybook === 'string' ? view.value.leadPlaybook : '',
             leadWorkflowMode: ['dispatch-first', 'off'].includes(view.value?.leadWorkflowMode) ? view.value.leadWorkflowMode : 'dispatch-first',
             leadSelfWorkBudget: Number.isSafeInteger(view.value?.leadSelfWorkBudget) ? view.value.leadSelfWorkBudget : 3,
+            teamStatusCheck: view.value?.teamStatusCheck !== false,
+            chatQuestionNudge: view.value?.chatQuestionNudge === true,
             leadPreDispatchBudget: Number.isSafeInteger(view.value?.leadPreDispatchBudget) ? view.value.leadPreDispatchBudget : 1,
             routerMode: ['model', 'rules', 'off'].includes(view.value?.routerMode) ? view.value.routerMode : 'model',
             routerProvider: typeof view.value?.routerProvider === 'string' ? view.value.routerProvider : '',
@@ -1411,22 +1572,28 @@ window.__ModuleLoader__.load({
             gatesDisabled: Array.isArray(view.value?.gatesDisabled) ? view.value.gatesDisabled : [],
           })
           setSelectedRole((current) =>
-            nextRoles.some(role => role.id === current && role.id !== 'general') ? current : (nextRoles.find(role => role.id !== 'general')?.id ?? ''))
+            nextRoles.some(role => role.id === current) ? current : (nextRoles.find(role => role.id !== 'general')?.id ?? nextRoles[0]?.id ?? ''))
           gatesBaselineRef.current = JSON.stringify(Array.isArray(view.value?.gates) ? view.value.gates : [])
           setRevision(view.revision)
           setDirty(false)
+          setDraftHint('')
+          setReady(true)
         }, [])
 
         const load = React.useCallback(async () => {
           setLoading(true)
           setError('')
+          setNotice('')
           try {
             const stateView = await readSettingsState(ctx)
+            setWritable(stateView.writable)
             applyView(stateView.view)
+            return true
           } catch (caught) {
             setError(caught.message === 'settings-remote-unavailable'
               ? t('settingsUnavailable')
               : `${t('loadFailed')}${caught.message}`)
+            return false
           } finally {
             setLoading(false)
           }
@@ -1451,7 +1618,7 @@ window.__ModuleLoader__.load({
         const onExternalUpdate = async () => {
           try {
             const stateView = await readSettingsState(ctx)
-            setRevision(stateView.view.revision)
+            setWritable(stateView.writable)
             const selfWrite = Date.now() - lastWriteAt.current < 2000
             if (!dirtyRef.current && !busyRef.current) {
               applyView(stateView.view)
@@ -1488,14 +1655,19 @@ window.__ModuleLoader__.load({
         const selected = roles.find((role) => role.id === selectedRole)
 
         const editSelected = (patch) => {
-          setDirty(true)
+          markDirty()
           setRoles((current) => current.map((role) =>
             role.id === selectedRole ? { ...role, ...patch } : role,
           ))
         }
 
         const renameSelected = (id) => {
-          setDirty(true)
+          if (id !== selectedRole && roles.some(role => role.id === id)) {
+            setError(t('idTaken'))
+            return
+          }
+          setError('')
+          markDirty()
           const previous = selectedRole
           setRoles((current) => current.map((role) =>
             role.id === previous ? { ...role, id } : role,
@@ -1504,7 +1676,7 @@ window.__ModuleLoader__.load({
         }
 
         const addRole = () => {
-          setDirty(true)
+          markDirty()
           let index = 1
           while (roles.some((role) => role.id === `role-${index}`)) index += 1
           const role = {
@@ -1527,9 +1699,9 @@ window.__ModuleLoader__.load({
 
         const removeRole = () => {
           if (selectedRole === 'general') return
-          setDirty(true)
+          markDirty()
           setRoles((current) => current.filter((role) => role.id !== selectedRole))
-          setSelectedRole(roles.find(role => role.id !== 'general' && role.id !== selectedRole)?.id ?? '')
+          setSelectedRole(roles.find(role => role.id !== 'general' && role.id !== selectedRole)?.id ?? roles.find(role => role.id === 'general')?.id ?? '')
         }
 
         const saveRoles = async () => {
@@ -1597,7 +1769,7 @@ window.__ModuleLoader__.load({
             setRevision(view.revision)
             setTemplates(normalizeModelChainTemplates(view.value?.modelChainTemplates ?? value))
             lastWriteAt.current = Date.now()
-            setNotice(t('saved'))
+            setNotice(t('settingsTemplateSaved'))
             return true
           } catch (caught) {
             setError(`${t('saveFailed')}${caught.message}`)
@@ -1622,6 +1794,8 @@ window.__ModuleLoader__.load({
             { field: 'leadPlaybook', value: engine.leadPlaybook },
             { field: 'leadWorkflowMode', value: ['dispatch-first', 'off'].includes(engine.leadWorkflowMode) ? engine.leadWorkflowMode : 'dispatch-first' },
             { field: 'leadSelfWorkBudget', value: Number.isSafeInteger(Number(engine.leadSelfWorkBudget)) ? Math.max(0, Number(engine.leadSelfWorkBudget)) : 3 },
+            { field: 'teamStatusCheck', value: engine.teamStatusCheck !== false },
+            { field: 'chatQuestionNudge', value: engine.chatQuestionNudge === true },
             { field: 'leadPreDispatchBudget', value: Number.isSafeInteger(Number(engine.leadPreDispatchBudget)) ? Math.max(0, Number(engine.leadPreDispatchBudget)) : 1 },
             { field: 'routerMode', value: ['model', 'rules', 'off'].includes(engine.routerMode) ? engine.routerMode : 'model' },
             { field: 'routerProvider', value: String(engine.routerProvider ?? '').trim() },
@@ -1702,7 +1876,10 @@ window.__ModuleLoader__.load({
           }
         }
 
-        const markDirty = () => setDirty(true)
+        const markDirty = () => {
+          setDirty(true)
+          setNotice(current => current === t('settingsUpdated') ? current : '')
+        }
 
         const editEngine = (patch) => {
           markDirty()
@@ -1713,63 +1890,90 @@ window.__ModuleLoader__.load({
         }
 
         const save = tab === 'roles' ? saveRoles : tab === 'rules' ? saveRules : saveEngine
+        const locked = busy || loading
+        const reload = async () => {
+          if (!await load()) return false
+          setLogVersion(current => current + 1)
+          return true
+        }
         const navigate = action => {
-          if (busy) return
-          if (dirty) setLeaving(() => action)
+          if (locked || leaving) return
+          if (changed) setLeaving({ action, refresh: action === reload })
           else action()
         }
+        const continueAfter = async discard => {
+          if (locked || !leaving) return
+          const result = discard ? await reload() : await save()
+          if (!result) return
+          setLeaving(null)
+          if (!discard || !leaving.refresh) await leaving.action()
+        }
         React.useEffect(() => {
-          if (!dirty || typeof window === 'undefined' || !window.addEventListener) return
+          if (typeof window === 'undefined' || !window.addEventListener) return
           const warn = event => { event.preventDefault(); event.returnValue = '' }
           const escape = event => {
-            if (event.key !== 'Escape' || !close) return
+            if (event.key !== 'Escape' || (!close && !leaving)) return
             event.preventDefault()
             event.stopImmediatePropagation()
-            if (!busy) setLeaving(() => close)
+            if (locked) return
+            if (leaving) setLeaving(null)
+            else navigate(close)
           }
-          window.addEventListener('beforeunload', warn)
+          if (changed) window.addEventListener('beforeunload', warn)
           window.addEventListener('keydown', escape, true)
           return () => {
-            window.removeEventListener('beforeunload', warn)
+            if (changed) window.removeEventListener('beforeunload', warn)
             window.removeEventListener('keydown', escape, true)
           }
-        }, [dirty, close, busy])
-        if (loading) {
-          return h('div', { style: { padding: 24, color: 'var(--dsw-alias-label-secondary)' } }, t('loading'))
-        }
-
-        return h('div', {
-          style: {
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 14,
-            padding: '14px 16px 28px',
-            maxWidth: 1200,
-            width: '100%',
-            boxSizing: 'border-box',
-            margin: '0 auto',
-            color: 'var(--dsw-alias-label-primary)',
-          },
-        }, [
-          h('header', { key: 'head', style: { display: 'flex', flexDirection: 'column', gap: 6 } }, [
-            h('h2', { key: 'title', style: { margin: 0, fontSize: 20, fontWeight: 600 } }, t('title')),
-            h('p', { key: 'sub', style: { ...small, margin: 0, maxWidth: 720, lineHeight: 1.5 } }, t('subtitle')),
+        }, [changed, close, locked, leaving])
+        const actionButton = (id, text, onClick, primary = false, disabled = false) => h('button', {
+          key: id, type: 'button', className: 'atr-cfg-btn' + (primary ? ' atr-cfg-primary' : ''),
+          disabled: locked || disabled, onClick,
+        }, settingsIcons[id] ? [leadIcon(settingsIcons[id], 15), t(text)] : t(text))
+        return h('div', { className: 'atr-cfg', 'aria-busy': locked }, [
+          h('style', { key: 'style' }, SETTINGS_CSS),
+          h('header', { key: 'head', className: 'atr-cfg-head' }, [
+            h('div', { key: 'identity' }, [
+              h('div', { key: 'title', className: 'atr-cfg-title' }, [
+                h('h2', { key: 'name' }, t('title')),
+                h('span', { key: 'scope', className: 'atr-cfg-badge' }, t('settingsScope')),
+              ]),
+              h('p', { key: 'sub' }, t('subtitle')),
+            ]),
           ]),
-          h('div', { key: 'tabs', style: { ...row, position: 'sticky', top: 0, zIndex: 2, background: 'var(--dsw-alias-bg-base)', padding: '8px 0', flexWrap: 'wrap' } }, [
-            ...TABS.map(entry => h('button', { key: entry.id, type: 'button', style: tabStyle(tab === entry.id), onClick: () => { if (entry.id !== tab) navigate(() => setTab(entry.id)) } }, t(entry.label))),
-            h('span', { key: 'spacer', style: { flex: 1 } }),
-            h('button', { key: 'refresh', type: 'button', style: button, disabled: busy, onClick: () => navigate(() => { setLogVersion(current => current + 1); load() }) }, t('refresh')),
-            tab === 'log' ? null : h('button', { key: 'save', type: 'button', style: primaryButton, disabled: busy, onClick: save }, busy ? t('saving') : t('save')),
-            close && h('button', { key: 'close', type: 'button', style: button, disabled: busy, onClick: () => navigate(close) }, t('closeSettings')),
+          h('div', { key: 'sticky', className: 'atr-cfg-sticky' }, [
+            h('div', { key: 'nav', className: 'atr-cfg-nav' }, [
+              h('div', { key: 'tabs', className: 'atr-cfg-tabs', role: 'group', 'aria-label': t('title') },
+                TABS.map(entry => h('button', {
+                  key: entry.id, type: 'button', className: 'atr-cfg-btn', disabled: locked || !ready || !!leaving,
+                  'aria-pressed': tab === entry.id,
+                  onClick: () => {
+                    if (entry.id !== tab) navigate(() => { setTab(entry.id); setError(''); setNotice('') })
+                  },
+                }, [leadIcon(settingsIcons[entry.id], 15), t(entry.label)]))),
+              h('div', { key: 'actions', className: 'atr-cfg-actions' }, [
+                changed && h('span', { key: 'draft', className: 'atr-cfg-draft', role: 'status' }, t('settingsDraft')),
+                actionButton('refresh', ready ? 'refresh' : 'settingsRetry', () => navigate(reload), false, !!leaving),
+                ready && writable && tab !== 'log' && actionButton('save', busy ? 'saving' : 'save', save, true, !dirty || !!draftHint || !!leaving),
+                close && h('button', {
+                  key: 'close', type: 'button', className: 'atr-cfg-btn atr-cfg-icon',
+                  'aria-label': t('closeSettings'), title: t('closeSettings'), disabled: locked || !!leaving, onClick: () => navigate(close),
+                }, leadIcon(settingsIcons.close, 17)),
+              ]),
+            ]),
+            leaving && h('div', { key: 'unsaved', role: 'alertdialog', 'aria-label': t('unsaved'), className: 'atr-cfg-alert atr-cfg-line' }, [
+              h('strong', { key: 'message' }, t('unsaved')),
+              writable && !draftHint && actionButton('continue', 'saveAndLeave', () => continueAfter(false), true),
+              actionButton('discard', draftHint ? 'settingsDiscard' : 'discardAndLeave', () => continueAfter(true)),
+              actionButton('cancel', 'keepEditing', () => setLeaving(null), !!draftHint),
+            ]),
+            draftHint && h('div', { key: 'hint', className: 'atr-cfg-feedback atr-cfg-muted' }, t(draftHint)),
+            ready && !writable && h('div', { key: 'readonly', className: 'atr-cfg-feedback atr-cfg-muted' }, t('settingsReadOnly')),
+            error && h('div', { key: 'error', role: 'alert', className: 'atr-cfg-feedback atr-cfg-error' }, error),
+            notice && h('div', { key: 'notice', role: 'status', className: 'atr-cfg-feedback ' + (notice === t('settingsUpdated') ? 'atr-cfg-draft' : 'atr-cfg-success') }, notice),
           ]),
-          leaving && h('div', { key: 'unsaved', role: 'alertdialog', 'aria-label': t('unsaved'), style: { ...card, ...row, flexWrap: 'wrap' } }, [
-            h('strong', { key: 'message' }, t('unsaved')),
-            h('button', { key: 'save', type: 'button', style: primaryButton, disabled: busy, onClick: async () => { if (await save()) { setLeaving(null); leaving() } } }, t('saveAndLeave')),
-            h('button', { key: 'discard', type: 'button', style: button, disabled: busy, onClick: async () => { await load(); setLeaving(null); leaving() } }, t('discardAndLeave')),
-            h('button', { key: 'cancel', type: 'button', style: button, onClick: () => setLeaving(null) }, t('keepEditing')),
-          ]),
-          error !== '' ? h('div', { key: 'error', style: banner('state-error') }, error) : null,
-          notice !== '' ? h('div', { key: 'notice', style: banner('state-success') }, notice) : null,
+          loading && h('div', { key: 'loading', role: 'status', className: 'atr-cfg-muted' }, t('loading')),
+          ready && h('fieldset', { key: 'page-' + logVersion, disabled: locked || !!leaving || (!writable && tab !== 'roles'), style: { display: 'grid', gap: 10 } },
           tab === 'roles'
             ? h(RolesPanel, {
                 key: 'roles',
@@ -1778,6 +1982,8 @@ window.__ModuleLoader__.load({
                 rules,
                 selectedRole,
                 selected,
+                writable,
+                onDraft: setDraftHint,
                 templates,
                 busy,
                 onSelect: (id) => { setSelectedRole(id); setNotice('') },
@@ -1788,7 +1994,7 @@ window.__ModuleLoader__.load({
                 onSave: saveRoles,
                 onRefresh: load,
                 onTemplatesChange: persistTemplates,
-                onRolesChange: (updater) => { setDirty(true); setRoles(updater) },
+                onRolesChange: (updater) => { markDirty(); setRoles(updater) },
               })
             : tab === 'engine'
               ? h(EnginePanel, {
@@ -1796,6 +2002,7 @@ window.__ModuleLoader__.load({
                   t,
                   engine,
                   setEngine: editEngine,
+                  onDraft: setDraftHint,
                   busy,
                   onSave: saveEngine,
                   onRefresh: load,
@@ -1810,16 +2017,17 @@ window.__ModuleLoader__.load({
                   roles: [...roles, { id: 'lead', name: t('leadRole') }],
                   rules,
                   busy,
-                  setRules: (updater) => { setDirty(true); setRules(updater) },
+                  setRules: (updater) => { markDirty(); setRules(updater) },
+                  onDraft: setDraftHint,
                   onSave: saveRules,
                   onRefresh: load,
-                }),
+                })),
         ])
       }
     }
 
     function EnginePanel({
-      t, engine, setEngine, busy, onSave, onRefresh,
+      t, engine, setEngine, busy, onSave, onRefresh, onDraft,
     }) {
       const edit = (patch) => setEngine(patch)
       // The router model uses the same catalog as the role model dropdown: one
@@ -1897,7 +2105,7 @@ window.__ModuleLoader__.load({
             onChange: (event) => edit({ leadPlaybook: event.target.value }),
           }),
         ]),
-        h('div', { key: 'row', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
+        h('div', { key: 'row', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
           h('label', { key: 'template', style: label }, [
             h('span', { key: 'l' }, t('activeTemplate')),
             h('input', {
@@ -1910,7 +2118,8 @@ window.__ModuleLoader__.load({
             h('span', { key: 'hint', style: small }, t('templateHint')),
           ]),
         ]),
-        h('div', { key: 'lead-workflow', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
+        settingsGroup('workflow-group', t('settingsWorkflow')),
+        h('div', { key: 'lead-workflow', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
           h('label', { key: 'mode', style: label }, [
             h('span', { key: 'l' }, t('leadWorkflowMode')),
             h('select', {
@@ -1948,9 +2157,17 @@ window.__ModuleLoader__.load({
               onChange: (event) => edit({ leadPreDispatchBudget: event.target.value }),
             }),
           ]),
+          ...['teamStatusCheck', 'chatQuestionNudge'].map(field => h('label', { key: field, className: 'atr-cfg-toggle' }, [
+            h('input', {
+              key: 'check', type: 'checkbox', checked: engine[field], 'aria-label': t(field),
+              onChange: event => edit({ [field]: event.target.checked }),
+            }),
+            t(field),
+          ])),
           h('span', { key: 'hint', style: { ...small, gridColumn: '1 / -1' } }, t('leadWorkflowHint')),
         ]),
-        h('div', { key: 'router', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
+        settingsGroup('router-group', t('settingsRouter')),
+        h('div', { key: 'router', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
           h('label', { key: 'mode', style: label }, [
             h('span', { key: 'l' }, t('routerMode')),
             h('select', {
@@ -2051,7 +2268,8 @@ window.__ModuleLoader__.load({
           ]),
           h('span', { key: 'hint', style: { ...small, gridColumn: '1 / -1' } }, t('routerHint')),
         ]),
-        h('div', { key: 'lead-tools', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
+        settingsGroup('access-group', t('settingsAccess')),
+        h('div', { key: 'lead-tools', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
           h('label', { key: 'mode', style: label }, [
             h('span', { key: 'l' }, t('leadToolMode')),
             h('select', {
@@ -2080,7 +2298,7 @@ window.__ModuleLoader__.load({
           h('span', { key: 'hint', style: { ...small, alignSelf: 'end', gridColumn: '1 / -1' } }, t('leadToolModeHint')),
           h('span', { key: 'deny-hint', style: { ...small, gridColumn: '1 / -1' } }, t('leadToolDenyHint')),
         ]),
-        h('div', { key: 'backends', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
+        h('div', { key: 'backends', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
           h('label', { key: 'fresh', style: label }, [
             h('span', { key: 'l' }, t('freshProvider')),
             h('input', {
@@ -2106,6 +2324,7 @@ window.__ModuleLoader__.load({
         h(GatesPanel, {
           key: 'gates',
           t,
+          onDraft,
           gates: engine.gates,
           disabled: engine.gatesDisabled,
           onChange: (patch) => edit(patch),
@@ -2142,9 +2361,13 @@ window.__ModuleLoader__.load({
 
     /** List of gate cards and the manual add/edit form. */
     function GatesPanel({
-      t, gates, disabled, onChange,
+      t, gates, disabled, onChange, onDraft,
     }) {
       const [editing, setEditing] = React.useState(null)
+      const editGate = gate => {
+        setEditing(gate)
+        onDraft?.(gate ? 'settingsGateDraft' : '')
+      }
       const [localError, setLocalError] = React.useState('')
       const gateList = Array.isArray(gates) ? gates : []
       const disabledList = Array.isArray(disabled) ? disabled : []
@@ -2170,7 +2393,7 @@ window.__ModuleLoader__.load({
           const previous = originalId ?? gate.id
           onChange({ gates: gateList.map((entry) => (entry.id === previous ? gate : entry)) })
         }
-        setEditing(null)
+        editGate(null)
         return true
       }
 
@@ -2187,7 +2410,7 @@ window.__ModuleLoader__.load({
             const ok = upsert(gate, isCreate ? 'create' : 'edit', isCreate ? undefined : editing.id)
             if (!ok) setLocalError(gateProblemMessage(t, gate, { key: 'gateErrDup' }))
           },
-          onCancel: () => setEditing(null),
+          onCancel: () => editGate(null),
         })
       }
 
@@ -2199,7 +2422,7 @@ window.__ModuleLoader__.load({
               key: 'add',
               type: 'button',
               style: button,
-              onClick: () => setEditing('new'),
+              onClick: () => editGate('new'),
             }, t('gateAdd')),
           ]),
         ]),
@@ -2214,7 +2437,7 @@ window.__ModuleLoader__.load({
                 gate,
                 off: disabledList.includes(gate.id),
                 onToggle: () => toggle(gate.id),
-                onEdit: () => setEditing(gate),
+                onEdit: () => editGate(gate),
                 onDelete: () => remove(gate.id),
               }))),
       ])
@@ -2348,12 +2571,12 @@ window.__ModuleLoader__.load({
           h('strong', { key: 't', style: { fontSize: 13 } }, editingExisting ? `${t('gateEdit')}: ${initial?.id ?? ''}` : t('gateAdd')),
           h('button', { key: 'cancel', type: 'button', style: button, onClick: onCancel }, t('gateFormCancel')),
         ]),
-        h('div', { key: 'grid1', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,2fr)', gap: 12 } }, [
+        h('div', { key: 'grid1', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,2fr)', gap: 12 } }, [
           field('id', t('gateFormId'), 'review-before-commit', form.id, (v) => set({ id: v })),
           field('desc', t('gateFormDesc'), '', form.description, (v) => set({ description: v })),
         ]),
         h('div', { key: 'deny-title', style: row }, gateChip(t('gateDeny'), 'deny')),
-        h('div', { key: 'grid2', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr)', gap: 12 } }, [
+        h('div', { key: 'grid2', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr)', gap: 12 } }, [
           field('denyRole', t('gateFormDenyRole'), 'dev', form.denyRole, (v) => set({ denyRole: v })),
           field('denyTools', t('gateFormDenyTools'), 'bash, pwsh', form.denyTools, (v) => set({ denyTools: v })),
           field('pattern', t('gateFormPattern'), '\\bgit\\s+commit\\b', form.commandPattern, (v) => set({ commandPattern: v }), h('span', { key: 'h', style: small }, t('gatePatternHint'))),
@@ -2365,20 +2588,20 @@ window.__ModuleLoader__.load({
           h('button', { key: 'kc', type: 'button', style: tabStyle(form.kind === 'command'), onClick: () => set({ kind: 'command' }) }, t('gateKindCommand')),
         ]),
         form.kind === 'event'
-          ? h('div', { key: 'event-fields', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
+          ? h('div', { key: 'event-fields', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
               field('event', t('gateFormEvent'), 'review-approved', form.event, (v) => set({ event: v })),
               field('byRoles', t('gateFormByRoles'), 'cr', form.byRoles, (v) => set({ byRoles: v })),
             ])
-          : h('div', { key: 'cs-fields', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr)', gap: 12 } }, [
+          : h('div', { key: 'cs-fields', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr)', gap: 12 } }, [
               field('csRole', t('gateFormCsRole'), 'tse', form.csRole, (v) => set({ csRole: v })),
               field('csTool', t('gateFormCsTool'), 'pwsh', form.csTool, (v) => set({ csTool: v })),
               field('csPattern', t('gateFormCsPattern'), '\\b(pnpm|npm)\\s+test\\b', form.csPattern, (v) => set({ csPattern: v })),
             ]),
-        h('div', { key: 'grid3', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
+        h('div', { key: 'grid3', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
           field('freshFor', t('gateFormFreshFor'), '14400', String(form.freshFor), (v) => set({ freshFor: v }), h('span', { key: 'h', style: small }, t('gateFreshHint'))),
         ]),
         h('div', { key: 'inv-title', style: row }, gateChip(t('gateInvalidateOn'), 'deny')),
-        h('div', { key: 'grid4', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
+        h('div', { key: 'grid4', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
           field('invRole', t('gateFormInvRole'), 'dev', form.invalidateRole, (v) => set({ invalidateRole: v })),
           field('invTools', t('gateFormInvTools'), 'write, edit', form.invalidateTools, (v) => set({ invalidateTools: v })),
         ]),
@@ -2425,8 +2648,12 @@ window.__ModuleLoader__.load({
      * `modelChainTemplates` Config field; applying a template is a local,
      * route-only edit of the checked roles whose page Save writes the roles.
      */
-    function ModelChainTemplatesPanel({ t, roles, templates, catalogPairs, effortLevels, busy, onChange, onRolesChange }) {
+    function ModelChainTemplatesPanel({ t, roles, templates, catalogPairs, effortLevels, busy, onChange, onRolesChange, onDraft }) {
       const [mode, setMode] = React.useState('view')
+      const changeMode = next => {
+        setMode(next)
+        onDraft?.(next === 'edit' ? 'settingsTemplateDraft' : '')
+      }
       const [selectedName, setSelectedName] = React.useState('')
       const [draft, setDraft] = React.useState(emptyTemplateDraft)
       const [editingName, setEditingName] = React.useState('')
@@ -2495,7 +2722,7 @@ window.__ModuleLoader__.load({
         setDraft(emptyTemplateDraft())
         setEditingName('')
         setDeleteConfirm(false)
-        setMode('edit')
+        changeMode('edit')
         clearMessages()
       }
 
@@ -2504,7 +2731,7 @@ window.__ModuleLoader__.load({
         setDraft(templateDraftOf(selected))
         setEditingName(selected.name)
         setDeleteConfirm(false)
-        setMode('edit')
+        changeMode('edit')
         clearMessages()
       }
 
@@ -2512,7 +2739,7 @@ window.__ModuleLoader__.load({
         setDraft(emptyTemplateDraft())
         setEditingName('')
         setDeleteConfirm(false)
-        setMode('view')
+        changeMode('view')
         clearMessages()
       }
 
@@ -2553,7 +2780,7 @@ window.__ModuleLoader__.load({
         setEditingName('')
         setSelectedName(template.name)
         setDeleteConfirm(false)
-        setMode('view')
+        changeMode('view')
         // The page-level "saved" banner reports the successful write.
         done('')
       }
@@ -2584,7 +2811,7 @@ window.__ModuleLoader__.load({
         const neighbor = next[Math.min(index, next.length - 1)] ?? null
         setDeleteConfirm(false)
         setSelectedName(neighbor?.name ?? '')
-        setMode('view')
+        changeMode('view')
         done('')
       }
 
@@ -2672,7 +2899,7 @@ window.__ModuleLoader__.load({
         }
         return h('div', {
           key: index,
-          style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) auto', gap: 6, alignItems: 'end' },
+          className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) auto', gap: 6, alignItems: 'end' },
         }, [
           h('label', { key: 'model', style: label }, [
             h('span', { key: 'label' }, `${t('fallbackModel')} #${index + 1}`),
@@ -2745,7 +2972,7 @@ window.__ModuleLoader__.load({
         ]),
         h('span', { key: 'hint', style: small }, t('modelChainTemplateHint')),
         templates.length === 0 ? h('span', { key: 'empty', style: small }, t('modelChainTemplateEmpty')) : null,
-        h('div', { key: 'pick-row', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 8, alignItems: 'end' } }, [
+        h('div', { key: 'pick-row', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 8, alignItems: 'end' } }, [
           h('label', { key: 'pick', style: label }, [
             h('span', { key: 'l' }, t('modelChainTemplateSelect')),
             h('select', {
@@ -2777,7 +3004,7 @@ window.__ModuleLoader__.load({
         editing
           ? h('div', { key: 'editor', style: { ...panel, gap: 10, paddingTop: 6, borderTop: '1px solid var(--dsw-alias-border-l1)' } }, [
               h('span', { key: 'editing-hint', style: small }, t('modelChainTemplateEditingHint')),
-              h('div', { key: 'name-row', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 8, alignItems: 'end' } }, [
+              h('div', { key: 'name-row', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', gap: 8, alignItems: 'end' } }, [
                 h('label', { key: 'name', style: label }, [
                   h('span', { key: 'l' }, t('modelChainTemplateName')),
                   h('input', {
@@ -2798,7 +3025,7 @@ window.__ModuleLoader__.load({
                   onClick: cancelEdit,
                 }, t('modelChainTemplateCancel')),
               ]),
-              h('div', { key: 'primary', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr)', gap: 10 } }, [
+              h('div', { key: 'primary', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1fr)', gap: 10 } }, [
                 h('label', { key: 'model', style: label }, [
                   h('span', { key: 'label' }, t('primaryModel')),
                   h('select', {
@@ -2868,7 +3095,7 @@ window.__ModuleLoader__.load({
           h('span', { key: 'title', style: { ...small, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' } }, t('modelChainTemplateTargets')),
           h('div', {
             key: 'list',
-            style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 6 },
+            className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 6 },
           }, checkableRoles.map(role => h('label', {
             key: role.id,
             style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, minWidth: 0 },
@@ -2935,7 +3162,10 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    function RolesPanel({ t, roles, rules, selectedRole, selected, templates, busy, onSelect, onAdd, onRemove, onEdit, onRename, onSave, onRefresh, onTemplatesChange, onRolesChange }) {
+    function RolesPanel({ t, roles, rules, selectedRole, selected, templates, busy, onSelect, onAdd, onRemove, onEdit, onRename, onSave, onRefresh, onTemplatesChange, onRolesChange, onDraft, writable }) {
+      const [query, setQuery] = React.useState('')
+      const [deleting, setDeleting] = React.useState(null)
+      const matches = roles.filter(role => [role.id, role.name].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
       const roleRules = roles === undefined || rules === undefined
         ? []
         : rules
@@ -3008,59 +3238,61 @@ window.__ModuleLoader__.load({
           style: { margin: 0, maxHeight: 360, overflow: 'auto', font: 'inherit', lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
         }, skillView.content),
       ])
-      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } }, [
-        h('div', {
-          key: 'picker',
-          style: {
-            ...panel,
-            ...card,
-            display: 'flex',
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            flex: '0 0 auto',
-            height: 'auto',
-            gap: 8,
-            alignItems: 'center',
-            justifyContent: 'flex-start',
-            padding: '8px 10px',
-          },
-        }, [
-          h('label', {
-            key: 'role',
-            style: {
-              ...label,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 8,
-              flex: '1 1 260px',
-              minWidth: 0,
-            },
-          }, [
-            h('span', { key: 'l', style: { flex: '0 0 auto' } }, t('roles')),
-            h('select', {
-              key: 'i',
-              style: { ...input, flex: '1 1 auto', minWidth: 0 },
-              value: selectedRole,
-              onChange: (event) => onSelect(event.target.value),
-            }, roles.filter(role => role.id !== 'general').map((role) => h('option', { key: role.id, value: role.id }, `${role.name || role.id} (${role.id})`))),
+      const choose = id => { setDeleting(null); onSelect(id) }
+      const add = () => { setDeleting(null); setQuery(''); onAdd() }
+      return h('div', { className: 'atr-cfg-roles' }, [
+        h('aside', { key: 'picker', className: 'atr-cfg-side', 'aria-label': t('settingsRoles') }, [
+          h('div', { key: 'head', className: 'atr-cfg-line atr-cfg-wide' }, [
+            h('strong', { key: 'label' }, t('settingsRoles')),
+            h('span', { key: 'count', className: 'atr-cfg-badge' }, String(roles.length)),
           ]),
-          h('button', { key: 'add', type: 'button', style: button, onClick: onAdd }, t('addRole')),
+          roles.length > 5 && h('input', {
+            key: 'search', type: 'search', style: input, className: 'atr-cfg-wide',
+            value: query, placeholder: t('settingsSearch'), 'aria-label': t('settingsSearch'),
+            onChange: e => setQuery(e.target.value),
+          }),
+          h('div', { key: 'list', className: 'atr-cfg-list atr-cfg-wide' }, matches.length === 0
+            ? h('span', { className: 'atr-cfg-muted' }, t(roles.length ? 'settingsNoMatch' : 'empty'))
+            : matches.map((role, index) => {
+              const model = role.model?.split('/').pop() || t('modelSourceSession')
+              return h('button', { key: role.id || index, className: 'atr-cfg-role', type: 'button',
+                title: [role.name, role.id, role.model].filter(Boolean).join(' · '), 'aria-pressed': selectedRole === role.id,
+                onClick: () => choose(role.id),
+              }, [
+                roleIcon(role.id, role.color),
+                h('span', { key: 'copy', className: 'atr-cfg-role-copy' }, [
+                  h('strong', { key: 'title' }, role.name || role.id),
+                  h('span', { key: 'model', className: 'atr-cfg-muted' }, model),
+                ]),
+                selectedRole === role.id && leadIcon('m5 12 4 4L19 6', 15),
+              ])
+            })),
+          h('select', {
+            key: 'compact', style: input, className: 'atr-cfg-compact', 'aria-label': t('settingsRoles'),
+            value: selectedRole || '', disabled: !roles.length, onChange: e => choose(e.target.value),
+          }, roles.map(role => h('option', { key: role.id, value: role.id }, (role.name || role.id) + ' (' + role.id + ')'))),
+          writable && h('button', { key: 'add', type: 'button', className: 'atr-cfg-btn', onClick: add },
+            [leadIcon('M5 12h14M12 5v14', 15), t('addRole')]),
         ]),
-        h(ModelChainTemplatesPanel, {
-          key: 'chain-templates',
-          t,
-          roles,
-          templates: Array.isArray(templates) ? templates : [],
-          catalogPairs,
-          effortLevels,
-          busy,
-          onChange: onTemplatesChange,
-          onRolesChange,
-        }),
+        h('fieldset', { key: 'body', className: 'atr-cfg-content', disabled: !writable }, [
+          h('details', { key: 'chain-templates', className: 'atr-cfg-template' }, [
+            h('summary', { key: 'summary' }, [t('modelChainTemplates'),
+              h('span', { key: 'count', className: 'atr-cfg-badge' }, String(templates?.length || 0)),
+            ]),
+            h(ModelChainTemplatesPanel, {
+              key: 'templates', t, roles, templates: Array.isArray(templates) ? templates : [],
+              catalogPairs, effortLevels, busy, onChange: onTemplatesChange, onRolesChange, onDraft,
+            }),
+          ]),
         h('div', { key: 'editor', style: { ...panel, ...card } }, selected === undefined
           ? [h('span', { key: 'empty', style: small }, t('empty'))]
           : [
-              h('div', { key: 'row1', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
+              h('div', { key: 'role-title', className: 'atr-cfg-line' }, [
+                roleIcon(selected.id, selected.color),
+                h('h3', { key: 'title' }, selected.name || selected.id),
+                h('span', { key: 'id', className: 'atr-cfg-badge' }, selected.id),
+              ]),
+              h('div', { key: 'row1', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 12 } }, [
                 h('label', { key: 'id', style: label }, [
                   h('span', { key: 'l' }, t('roleId')),
                   h('input', {
@@ -3100,7 +3332,8 @@ window.__ModuleLoader__.load({
                   onChange: (event) => onEdit({ persona: event.target.value }),
                 }),
               ]),
-              h('div', { key: 'route', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 12 } }, [(() => {
+              settingsGroup('model-group', t('settingsRouting')),
+              h('div', { key: 'route', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: 12 } }, [(() => {
                 const provider = selected.provider ?? '', model = selected.model ?? ''
                 const current = provider && model ? provider + '::' + model : ''
                 const route = catalogPairs.find(pair => pair.provider === provider && pair.id === model)
@@ -3176,7 +3409,7 @@ window.__ModuleLoader__.load({
                           next.splice(index + delta, 0, moved)
                           write(next)
                         }
-                        return h('div', { key: index, style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) auto', gap: 6, alignItems: 'end' } }, [
+                        return h('div', { key: index, className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr) auto', gap: 6, alignItems: 'end' } }, [
                           h('label', { key: 'model', style: label }, [
                             h('span', { key: 'label' }, t('fallbackModel') + ' #' + (index + 1)),
                             h('select', {
@@ -3206,6 +3439,7 @@ window.__ModuleLoader__.load({
                   h('span', { key: 'hint', style: small }, t('fallbackHint')),
                 ])
               })()]),
+              settingsGroup('tools-group', t('settingsTools')),
               h('div', { key: 'tools', style: { ...panel, gap: 10 } }, [
                 h('label', { key: 'mode', style: label }, [
                   h('span', { key: 'l' }, t('toolMode')),
@@ -3288,8 +3522,15 @@ window.__ModuleLoader__.load({
                     style: { ...button, color: 'var(--dsw-alias-state-error-primary)' },
                     disabled: selected.id === 'general',
                     title: selected.id === 'general' ? t('generalLocked') : t('deleteRole'),
-                    onClick: onRemove,
+                    onClick: () => setDeleting(selected.id),
                   }, t('deleteRole')),
+                ]),
+                deleting === selected.id && h('div', { key: 'confirm', role: 'alert', className: 'atr-cfg-alert atr-cfg-line' }, [
+                  h('strong', { key: 'name' }, selected.name + ' · ' + selected.id),
+                  t('settingsDeleteHint'),
+                  h('button', { key: 'keep', type: 'button', style: button, onClick: () => setDeleting(null) }, t('modelCancel')),
+                  h('button', { key: 'confirm', type: 'button', style: { ...button, color: 'var(--cfg-danger)' },
+                    onClick: () => { setDeleting(null); setQuery(''); onRemove() } }, t('settingsDelete')),
                 ]),
               ]),
               h('div', {
@@ -3336,10 +3577,11 @@ window.__ModuleLoader__.load({
                     ]))),
               ]),
             ]),
+        ]),
       ])
     }
 
-    function RulesPanel({ t, roles, rules, busy, setRules, onSave, onRefresh }) {
+    function RulesPanel({ t, roles, rules, busy, setRules, onSave, onRefresh, onDraft }) {
       const [roleFilter, setRoleFilter] = React.useState('')
       const [draft, setDraft] = React.useState({ roleId: roles[0]?.id ?? 'general', text: '', polarity: 'preference', status: 'active' })
       const visible = roleFilter === '' ? rules : rules.filter((rule) => rule.roleId === roleFilter)
@@ -3363,6 +3605,8 @@ window.__ModuleLoader__.load({
           updatedAt: now,
         }])
         setDraft((current) => ({ ...current, text: '' }))
+        onDraft?.('')
+        if (roleFilter && roleFilter !== draft.roleId) setRoleFilter(draft.roleId)
       }
 
       return h('div', { style: { ...panel, ...card } }, [
@@ -3374,7 +3618,11 @@ window.__ModuleLoader__.load({
                 key: 'i',
                 style: input,
                 value: roleFilter,
-                onChange: (event) => setRoleFilter(event.target.value),
+                onChange: (event) => {
+                  const roleId = event.target.value
+                  setRoleFilter(roleId)
+                  if (roleId && !draft.text.trim()) setDraft(current => ({ ...current, roleId }))
+                },
               }, [
                 h('option', { key: 'all', value: '' }, t('allRoles')),
                 ...roles.map((role) => h('option', { key: role.id, value: role.id }, role.name || role.id)),
@@ -3432,9 +3680,13 @@ window.__ModuleLoader__.load({
             style: input,
             placeholder: t('ruleText'),
             value: draft.text,
-            onChange: (event) => setDraft((current) => ({ ...current, text: event.target.value })),
+            onChange: (event) => {
+              const text = event.target.value
+              setDraft(current => ({ ...current, text }))
+              onDraft?.(text.trim() ? 'settingsRuleDraft' : '')
+            },
           }),
-          h('div', { key: 'controls', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 120px 120px auto', gap: 8 } }, [
+          h('div', { key: 'controls', className: 'atr-cfg-grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 120px 120px auto', gap: 8 } }, [
             h('select', {
               key: 'role',
               style: input,
@@ -3460,7 +3712,7 @@ window.__ModuleLoader__.load({
               h('option', { key: 'active', value: 'active' }, t('active')),
               h('option', { key: 'candidate', value: 'candidate' }, t('candidate')),
             ]),
-            h('button', { key: 'add', type: 'button', style: button, onClick: addRule }, t('addRule')),
+            h('button', { key: 'add', type: 'button', style: button, disabled: !draft.text.trim(), onClick: addRule }, t('addRule')),
           ]),
         ]),
       ])
@@ -3473,471 +3725,383 @@ window.__ModuleLoader__.load({
       createPortal = null
     }
 
+    const TEAM_CSS = `
+.atr-team {
+  --edge:var(--dsw-alias-border-l1, #8995a32e);
+  --soft:var(--dsw-alias-bg-layer-2, #8995a319);
+  --paper:var(--dsw-alias-bg-layer-1, Canvas);
+  --muted:var(--dsw-alias-label-secondary, #717984);
+  --hover:var(--dsw-alias-interactive-bg-hover, #8995a321);
+  --danger:var(--dsw-alias-state-error-primary, #c64845);
+  --accent:var(--dsw-alias-brand-primary, #326acb);
+  position:fixed; z-index:1001; display:flex; flex-direction:column; gap:12px; padding:14px;
+  box-sizing:border-box; border-radius:16px; background:var(--dsw-alias-bg-overlay, var(--paper));
+  border:1px solid var(--edge); color:var(--dsw-alias-label-primary, inherit);
+  box-shadow:0 12px 42px #11182724,0 2px 8px #1118270d; font:inherit; font-size:13px;
+  line-height:1.45; overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
+  container:team-dialog / inline-size; outline:none; scrollbar-width:thin;
+}
+.atr-team > * { flex:none; min-width:0; }
+.atr-team .atr-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.atr-team .atr-bar > strong { flex:1; font-size:16px; }
+.atr-team .atr-tool, .atr-team .atr-person {
+  appearance:none; cursor:pointer; color:inherit; border:0; background:transparent;
+  margin:0; font:inherit; display:flex; align-items:center; gap:6px; padding:7px 10px;
+  border-radius:8px; justify-content:center; text-align:left; box-sizing:border-box;
+}
+.atr-team .atr-icon { width:30px; height:30px; padding:0; color:var(--muted); }
+.atr-team .atr-tool:hover, .atr-team .atr-person:hover, .atr-team .atr-tool[aria-expanded=true] { background:var(--hover); }
+.atr-team button:disabled { cursor:default; opacity:.5; }
+.atr-team :is(button,select,input):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.atr-team .atr-tabs { display:flex; gap:3px; border-radius:10px; padding:3px; background:var(--soft); }
+.atr-team .atr-tabs .atr-tool { flex:1; padding:5px 3px; color:var(--muted); font-size:12px; }
+.atr-team .atr-tabs .atr-tool[aria-pressed=true] { background:var(--paper); box-shadow:0 1px 3px #0001,0 0 0 1px var(--edge); font-weight:600; color:inherit; }
+.atr-team .atr-stack { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.atr-team .atr-scroll { flex:1 1 auto; min-height:96px; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; }
+.atr-team .atr-list { background:var(--paper); border-radius:11px; border:1px solid var(--edge); }
+.atr-team .atr-list > * + * { border-top:1px solid var(--edge); border-top-left-radius:0; border-top-right-radius:0; }
+.atr-team .atr-person { width:100%; padding:9px 10px; gap:10px; }
+.atr-team .atr-person svg { flex:none; }
+.atr-team .atr-person > svg { color:var(--muted); }
+.atr-team .atr-person .atr-copy { min-width:0; flex:1; display:grid; gap:2px; }
+.atr-team .atr-copy > * { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.atr-team .atr-copy strong { font-weight:600; }
+.atr-team .atr-tm-icon { flex:none; display:grid; place-items:center; width:30px; height:30px; border-radius:9px; background:color-mix(in srgb,var(--role-color) 11%,transparent); color:color-mix(in srgb,var(--role-color) 80%,currentColor); }
+.atr-team .atr-sub, .atr-team .atr-chip, .atr-team .atr-state { font-size:12px; color:var(--muted); }
+.atr-team .atr-chip { padding:2px 7px; background:var(--soft); border-radius:6px; font-size:11px; max-width:23%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.atr-team .atr-state { display:inline-flex; align-items:center; gap:6px; }
+.atr-team .atr-state::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--state,#a5aebb); }
+.atr-team .atr-state[data-state=running] { --state:var(--dsw-alias-state-business-primary,#4787df); }
+.atr-team .atr-state[data-state=failed] { --state:var(--danger); }
+.atr-team .atr-state[data-state=unknown]::before { background:transparent; border:1px solid currentColor; }
+.atr-team .atr-filter { display:flex; gap:5px; flex-wrap:wrap; }
+.atr-team .atr-filter .atr-tool { padding:4px 9px; font-size:12px; border-radius:7px; color:var(--muted); }
+.atr-team .atr-filter .atr-tool[aria-pressed=true] { color:var(--accent); background:color-mix(in srgb,var(--accent) 11%,transparent); }
+.atr-team .atr-box { padding:11px; border-radius:10px; background:var(--paper); border:1px solid var(--edge); }
+.atr-team .atr-info { display:grid; grid-template-columns:minmax(0,32%) minmax(0,1fr); gap:9px; }
+.atr-team .atr-info > span:nth-child(odd) { color:var(--muted); }
+.atr-team .atr-main { background:var(--accent); color:var(--dsw-alias-bg-base,white); font-weight:550; }
+.atr-team .atr-main:hover { background:var(--accent); filter:brightness(1.08); }
+.atr-team .atr-bordered { border:1px solid var(--edge); background:var(--paper); }
+.atr-team .atr-danger { color:var(--danger); }
+.atr-team .atr-warning { padding:10px; border-radius:8px; background:color-mix(in srgb,var(--danger) 8%,transparent); color:var(--danger); }
+.atr-team .atr-tool.atr-add { border:1px dashed var(--dsw-alias-border-l2,var(--edge)); width:100%; font-weight:500; }
+@container team-dialog (max-width:350px) {
+  .atr-team .atr-person { gap:6px; padding-inline:6px; }
+  .atr-team .atr-chip { max-width:18%; padding-inline:4px; }
+  .atr-team .atr-bar { gap:4px; }
+  .atr-team .atr-bar > strong { font-size:14px; }
+}
+`
+
     function createTeamPanel(ctx, t) {
-      function PullPage({ sessionId, onPulled }) {
-        const [roles, setRoles] = React.useState([])
-        const [task, setTask] = React.useState('')
-        const [loading, setLoading] = React.useState(false)
-        const [busy, setBusy] = React.useState('')
-        const [error, setError] = React.useState('')
-        const [notice, setNotice] = React.useState('')
-        React.useEffect(() => {
-          let mounted = true
-          setLoading(true)
-          readNamespace(ctx).then(view => { if (mounted) setRoles(view.value?.roles ?? []) })
-            .catch(err => { if (mounted) setError(t('pullLoadFailed') + err.message) })
-            .finally(() => { if (mounted) setLoading(false) })
-          return () => { mounted = false }
-        }, [])
-        const pull = async (role) => {
-          if (busy !== '' || sessionId === undefined) return
-          setBusy(role.id)
-          setError('')
-          try {
-            const line = `/team-spawn ${role.id}${task.trim() === '' ? '' : ` ${task.trim()}`}`
-            const response = await ctx.remote.commands.execute(sessionId, line, [])
-            if (!response.ok) throw new Error(response.error.message)
-            if (response.value === undefined) throw new Error('team-spawn command is unavailable')
-            if (response.value.result.kind === 'error') throw new Error(response.value.result.text)
-            try {
-              await ctx.sessions?.refreshProjections(sessionId)
-            } catch {
-              // The Team projection also refreshes from its own event push.
-            }
-            setNotice(t('pullSuccess') + ' ' + role.name)
-            setTask('')
-            onPulled()
-          } catch (caught) {
-            setError(`${t('pullFailed')}${caught.message}`)
-          } finally {
-            setBusy('')
-          }
-        }
-        return h(React.Fragment, null, [
-          h('input', {
-            key: 'task',
-            style: input,
-            placeholder: t('pullTaskPlaceholder'),
-            value: task,
-            onChange: (event) => setTask(event.target.value),
-          }),
-          error !== '' ? h('div', { key: 'error', style: banner('state-error') }, error) : null,
-          notice !== '' ? h('div', { key: 'notice', style: banner('state-success') }, notice) : null,
-          h('div', {
-            key: 'list',
-            style: { display: 'flex', flexDirection: 'column', gap: 6, overflowY: 'auto', minHeight: 0 },
-          }, loading
-            ? [h('span', { key: 'loading', style: small }, t('loading'))]
-            : roles.length === 0
-              ? [h('span', { key: 'empty', style: small }, t('pullNoRoles'))]
-              : roles.map((role) => h('div', {
-                  key: role.id,
-                  style: {
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: '8px 10px',
-                    border: '1px solid var(--dsw-alias-border-l1)',
-                    borderRadius: 8,
-                    background: 'var(--dsw-alias-bg-layer-1)',
-                  },
-                }, [
-                  h('span', {
-                    key: 'dot',
-                    style: {
-                      width: 8,
-                      height: 8,
-                      borderRadius: 999,
-                      flex: '0 0 auto',
-                      background: role.color || 'var(--dsw-alias-brand-primary)',
-                    },
-                  }),
-                  h('span', { key: 'copy', style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: '1 1 auto' } }, [
-                    h('span', { key: 'name', style: { fontSize: 13, fontWeight: 500 } }, role.name || role.id),
-                    h('span', {
-                      key: 'id',
-                      style: {
-                        ...small,
-                        fontSize: 11,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      },
-                    }, `${role.id}${role.description ? ` · ${role.description}` : ''}`),
-                  ]),
-                  h('button', {
-                    key: 'pull',
-                    type: 'button',
-                    'aria-label': `${t('pullAction')} ${role.name || role.id}`,
-                    style: { ...primaryButton, flex: '0 0 auto', inlineSize: '5.5em', blockSize: 32, boxSizing: 'border-box', padding: '0 8px', whiteSpace: 'nowrap' },
-                    disabled: busy !== '',
-                    onClick: () => pull(role),
-                  }, busy === role.id ? t('pulling') : t('pullAction')),
-                ]))),
-        ])
+      const Settings = createSection(ctx, t)
+      const LeadStatusLauncher = createLeadStatusLauncher(ctx, t)
+      const btn = (key, title, onClick, variant = '', props = {}, children = title) =>
+        h('button', { key, type: 'button', className: 'atr-tool ' + variant, onClick, ...props }, children)
+      const icon = (key, title, path, fn, props) => btn(key, title, fn, 'atr-icon', { title, 'aria-label': title, ...props }, leadIcon(path, 17))
+      const sub = (key, text) => h('span', { key, className: 'atr-sub' }, text)
+      const box = (key, ...items) => h('div', { key, className: 'atr-stack atr-box' }, items)
+      const bar = (key, ...items) => h('div', { key, className: 'atr-bar' }, items)
+      const field = (key, text, control) => h('label', { key, style: label }, [text, control])
+      const flag = (message, error = false) => !message ? null : h('div', {
+        key: error ? 'error' : 'notice', role: error ? 'alert' : 'status', className: error ? 'atr-warning' : 'atr-sub',
+      }, message)
+      const projectName = (projects, id) => projects.find(p => p.id === id)?.name || id || t('teamShared')
+      const roleTitle = member => {
+        if (member.lead) return t('membersLead')
+        const role = member.roleName || member.roleId || member.name
+        if (role.replace(/\//g, '').toLowerCase() === member.name.toLowerCase()) return role
+        if (member.project && member.name === member.roleId + '-' + member.project) return role
+        return role + ' · ' + member.name
       }
-      function MembersPage({ sessionId, reloadKey }) {
-        const [team, setTeam] = React.useState(null)
-        const [error, setError] = React.useState('')
-        const [editing, setEditing] = React.useState('')
+      const source = member => {
+        const name = ({ primary: 'modelSourcePrimary', manual: 'modelSourceManual', 'fallback-auto': 'modelSourceFallbackAuto', 'fallback-manual': 'modelSourceFallbackManual' })[member.source]
+        return t(name || 'modelSourceSession') + (member.fallbackIndex === undefined ? '' : ' #' + (member.fallbackIndex + 1))
+      }
+      const modelText = member => [member.provider, member.model].filter(Boolean).join('/') || t('membersNoModel')
+      const activity = status => ['running', 'active'].includes(status) ? 'running'
+        : ['idle', 'inactive'].includes(status) ? 'idle' : ['failed', 'error'].includes(status) ? 'failed' : 'unknown'
+      const state = member => {
+        const id = activity(member.status)
+        return h('span', { key: 'state', className: 'atr-state', 'data-state': id },
+          t(({ running: 'leadAgentRunning', idle: 'leadAgentIdle', unknown: 'leadAgentUnknown', failed: 'task_failed' })[id]))
+      }
+      function MemberDetails({ member, projects, reportsTo, sessionId, refresh, stale }) {
+        const [editing, setEditing] = React.useState(false)
         const [draft, setDraft] = React.useState('')
         const [saving, setSaving] = React.useState(false)
         const [note, setNote] = React.useState('')
-        const [localKey, setLocalKey] = React.useState(0)
-        React.useEffect(() => {
-          if (sessionId === undefined) return undefined
-          let cancelled = false
-          const load = async () => {
-            try {
-              const response = await fetch('/agent-team-roles/member-models')
-              if (!response.ok) throw new Error(`HTTP ${response.status}`)
-              const data = await response.json()
-              if (cancelled) return
-              const root = Array.isArray(data.roots)
-                ? data.roots.find((entry) => entry.rootId === sessionId)
-                : undefined
-              setTeam(root ?? null)
-              setError(root === undefined ? t('membersNoTeam') : '')
-            } catch (caught) {
-              if (!cancelled) setError(`${t('membersRefreshFailed')}${caught.message}`)
-            }
-          }
-          void load()
-          return () => {
-            cancelled = true
-          }
-        }, [sessionId, reloadKey, localKey])
-        /** Apply one manual model selection to a member of this Team only. */
-        const applyModel = async (member) => {
-          if (saving || sessionId === undefined) return
-          const index = draft === '' ? -1 : Number(draft)
-          const chosen = index >= 0 && Array.isArray(member.routes) ? member.routes[index] : undefined
-          if (chosen === undefined) {
-            setNote(t('modelPick'))
-            return
-          }
+        const [error, setError] = React.useState('')
+        const routes = member.routes || []
+        const routeKey = r => JSON.stringify([r.provider, r.model, r.reasoningEffort || ''])
+        const route = routes.find(r => routeKey(r) === draft)
+        const save = async clear => {
+          if (stale || saving || (!clear && !route)) return
           setSaving(true)
           setNote('')
+          setError('')
           try {
             const response = await fetch('/agent-team-roles/member-model', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                rootId: sessionId,
-                member: member.name,
-                provider: chosen.provider,
-                model: chosen.model,
-                reasoningEffort: chosen.reasoningEffort ?? '',
-              }),
+              method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ rootId: sessionId, member: member.name,
+                ...(clear ? { clear: true } : { provider: route.provider, model: route.model, reasoningEffort: route.reasoningEffort || '' }) }),
             })
-            const data = await response.json().catch(() => ({}))
-            if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`)
-            setEditing('')
-            setNote(`${t('modelApplied')} ${member.name} → ${data.provider}/${data.model}`)
-            setLocalKey(current => current + 1)
-          } catch (caught) {
-            setNote(`${t('modelApplyFailed')}${caught.message}`)
-          } finally {
-            setSaving(false)
-          }
+            const data = await response.json()
+            if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status)
+            setEditing(false)
+            const result = clear ? t('modelCleared') + member.name : t('modelApplied') + ' ' + member.name + ' → ' + modelText(data)
+            setNote(result + (data.live === false ? ' · ' + t('teamNext') : ''))
+            refresh()
+          } catch (e) {
+            setError(t('modelApplyFailed') + e.message)
+          } finally { setSaving(false) }
         }
-        /** Drop the manual switch so the member follows its role route again. */
-        const clearModel = async (member) => {
-          if (saving || sessionId === undefined) return
-          setSaving(true)
-          setNote('')
-          try {
-            const response = await fetch('/agent-team-roles/member-model', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ rootId: sessionId, member: member.name, clear: true }),
-            })
-            const data = await response.json().catch(() => ({}))
-            if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`)
-            setEditing('')
-            setNote(`${t('modelCleared')} ${member.name}`)
-            setLocalKey(current => current + 1)
-          } catch (caught) {
-            setNote(`${t('modelApplyFailed')}${caught.message}`)
-          } finally {
-            setSaving(false)
-          }
-        }
-        const labelOf = (member) => {
-          if (member.provider === '' && member.model === '') return t('membersNoModel')
-          return `${member.provider}/${member.model}${member.reasoningEffort === '' ? '' : ` · ${member.reasoningEffort}`}`
-        }
-        const sourceLabel = (source) => {
-          if (source === 'primary') return t('modelSourcePrimary')
-          if (source === 'manual') return t('modelSourceManual')
-          if (source === 'fallback-auto') return t('modelSourceFallbackAuto')
-          if (source === 'fallback-manual') return t('modelSourceFallbackManual')
-          return t('modelSourceSession')
-        }
-        const dotColor = (status) => status === 'failed'
-          ? 'var(--dsw-alias-state-error-primary)'
-          : status === 'running' || status === 'active'
-            ? 'var(--dsw-alias-state-success-primary)'
-            : 'var(--dsw-alias-label-tertiary)'
-        const rows = team === null
-          ? []
-          : [
-              { key: 'lead', name: t('membersLead'), roleName: '', status: 'running', provider: team.lead.provider, model: team.lead.model, reasoningEffort: team.lead.reasoningEffort, source: 'session', pending: false },
-              ...(team.members ?? []).map((member) => ({ key: member.name, ...member })),
-            ]
-        return h(React.Fragment, null, [
-          error === '' ? null : h('div', { key: 'error', style: banner('state-error') }, error),
-          note === '' ? null : h('div', { key: 'note', style: banner('state-success') }, note),
-          h('div', {
-            key: 'list',
-            style: { display: 'flex', flexDirection: 'column', gap: 4, overflowY: 'auto', minHeight: 0 },
-          }, rows.length === 0
-            ? [h('span', { key: 'empty', style: small }, error === '' ? t('loading') : '')]
-            : rows.map((member) => h('div', {
-                key: member.key,
-                style: { display: 'flex', flexDirection: 'column', gap: 4 },
-              }, [
-                h('div', {
-                  key: 'row',
-                  style: {
-                    display: 'grid',
-                    gridTemplateColumns: '10px minmax(0, 1.1fr) minmax(0, 1.6fr) auto',
-                    gap: 8,
-                    alignItems: 'center',
-                    padding: '6px 8px',
-                    border: '1px solid var(--dsw-alias-border-l1)',
-                    borderRadius: 8,
-                    background: 'var(--dsw-alias-bg-layer-1)',
-                  },
-                }, [
-                  h('span', { key: 'dot', style: { width: 8, height: 8, borderRadius: 999, background: dotColor(member.status) } }),
-                  h('span', { key: 'name', style: { fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-                    member.roleName === '' ? member.name : `${member.name} · ${member.roleName}`),
-                  h('span', { key: 'model', title: labelOf(member), style: { fontSize: 12, fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, labelOf(member)),
-                  h('span', { key: 'tags', style: { display: 'flex', gap: 4, alignItems: 'center' } }, [
-                    h('span', {
-                      key: 'source',
-                      style: {
-                        ...small,
-                        fontSize: 10,
-                        padding: '1px 6px',
-                        borderRadius: 999,
-                        background: 'var(--dsw-alias-bg-layer-2)',
-                        whiteSpace: 'nowrap',
-                      },
-                    }, sourceLabel(member.source) + (member.fallbackIndex === undefined ? '' : ' #' + (member.fallbackIndex + 1))),
-                    member.pending === true
-                      ? h('span', {
-                          key: 'pending',
-                          style: { ...small, fontSize: 10, padding: '1px 6px', borderRadius: 999, background: 'var(--dsw-alias-bg-layer-2)', whiteSpace: 'nowrap' },
-                        }, t('modelPending'))
-                      : null,
-                    member.key === 'lead'
-                      ? null
-                      : h('button', {
-                          key: 'switch',
-                          type: 'button',
-                          style: { ...button, fontSize: 11, padding: '2px 8px' },
-                          onClick: () => {
-                            setNote('')
-                            if (editing === member.name) {
-                              setEditing('')
-                              return
-                            }
-                            setEditing(member.name)
-                            const routes = Array.isArray(member.routes) ? member.routes : []
-                            const current = routes.findIndex((route) => route.provider === member.provider && route.model === member.model)
-                            setDraft(routes.length === 0 ? '' : String(current >= 0 ? current : 0))
-                          },
-                        }, editing === member.name ? t('modelCancel') : t('modelSwitch')),
-                  ]),
-                ]),
-                editing !== member.name ? null : h('div', {
-                  key: 'editor',
-                  style: { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '6px 8px', border: '1px dashed var(--dsw-alias-border-l2)', borderRadius: 8 },
-                }, [
-                  (Array.isArray(member.routes) ? member.routes : []).length === 0
-                    ? h('span', { key: 'no-routes', style: small }, t('modelNoRoutes'))
-                    : h('select', {
-                        key: 'model',
-                        'aria-label': t('modelPick'),
-                        style: { ...input, flex: '1 1 240px' },
-                        value: draft,
-                        onChange: (event) => setDraft(event.target.value),
-                      }, [
-                        ...member.routes.map((route, index) => h('option', { key: String(index), value: String(index) },
-                          `${route.kind === 'primary' ? t('modelRoutePrimary') : `${t('modelRouteFallback')} ${route.index + 1}`} · ${route.provider}/${route.model}${route.reasoningEffort === '' ? '' : ` · ${route.reasoningEffort}`}`)),
-                      ]),
-                  h('button', {
-                    key: 'apply',
-                    type: 'button',
-                    style: primaryButton,
-                    disabled: saving || (Array.isArray(member.routes) ? member.routes : []).length === 0,
-                    onClick: () => { void applyModel(member) },
-                  }, saving ? t('saving') : t('modelApply')),
-                  h('button', {
-                    key: 'clear',
-                    type: 'button',
-                    style: { ...button, fontSize: 11 },
-                    disabled: saving,
-                    onClick: () => { void clearModel(member) },
-                  }, t('modelClear')),
-                ]),
-              ]))),
-        ])
+        const info = [
+          ['teamID', member.name], ['teamScope', projectName(projects, member.project)],
+          ...(!member.lead && reportsTo ? [['teamReports', reportsTo]] : []),
+          ['model', modelText(member)], ['teamProvider', source(member)],
+          ['effort', member.reasoningEffort || t('effortDefault')],
+          ...(!member.lead ? [['teamRoutes', String(routes.filter(r => r.kind === 'fallback').length)]] : []),
+        ]
+        return box('member',
+          bar('name', roleIcon(member.roleId || member.name), h('strong', { key: 'title' }, roleTitle(member)), state(member)),
+          h('div', { key: 'info', className: 'atr-info' }, info.flatMap(([id, value]) => [
+            sub(id, t(id)), h('span', { key: id + '-value' }, value),
+          ])),
+          member.pending && !stale ? sub('next', t('teamNext')) : null,
+          flag(error, true), flag(note),
+          member.lead ? null : editing ? h('div', { key: 'edit', className: 'atr-stack' }, [
+            field('choice', t('modelPick'), h('select', {
+              key: 'select', style: input, 'aria-label': t('modelPick'), value: route ? draft : '',
+              disabled: saving, onChange: event => setDraft(event.target.value),
+            }, [
+              !route && h('option', { key: 'empty', value: '', disabled: true }, t('modelPick')),
+              ...routes.map(r => h('option', { key: routeKey(r), value: routeKey(r) },
+                (r.kind === 'primary' ? t('modelRoutePrimary') : t('modelRouteFallback') + ' ' + (r.index + 1))
+                + ' · ' + modelText(r) + (r.reasoningEffort ? ' · ' + r.reasoningEffort : ''))),
+            ])),
+            bar('actions', btn('apply', t('modelApply'), () => save(false), 'atr-main', { disabled: stale || saving || !route }),
+              btn('cancel', t('modelCancel'), () => setEditing(false), '', { disabled: saving })),
+          ]) : bar('actions',
+            routes.length ? btn('edit', t('modelSwitch'), () => {
+              setDraft(routeKey(routes.find(r => routeKey(r) === routeKey(member)) || routes[0]))
+              setEditing(true)
+              setNote('')
+              setError('')
+            }, 'atr-main', { disabled: stale || saving }) : sub('empty', t('modelNoRoutes')),
+            btn('clear', t('modelClear'), () => save(true), 'atr-bordered', { disabled: stale || saving || !['manual', 'fallback-manual', 'fallback-auto'].includes(member.source) })),
+        )
       }
+
+      function AddMember({ sessionId, team, initialProject, refresh, stale }) {
+        const roles = team.roles || []
+        const projects = team.projects || []
+        const [roleId, selectRole] = React.useState(roles[0]?.id || '')
+        const [project, selectProject] = React.useState(initialProject)
+        const [task, setTask] = React.useState('')
+        const [busy, setBusy] = React.useState(false)
+        const [error, setError] = React.useState('')
+        const [notice, setNotice] = React.useState('')
+        const role = roles.find(r => r.id === roleId)
+        const required = projects.length > 0 && ['dev', 'cr', 'tse'].includes(roleId)
+        const valid = role && !stale && !team.projectError && (project ? projects.some(p => p.id === project) : !required)
+        const match = team.members.find(m => m.roleId === roleId && (m.project || '') === project
+          && m.status !== 'failed' && (m.executor || 'native') === 'native')
+        const pull = async () => {
+          if (busy || !valid) return
+          setBusy(true)
+          setNotice('')
+          setError('')
+          const target = roleId + (project ? '@' + project : '')
+          try {
+            const line = '/team-spawn ' + target + (task.trim() ? ' ' + task.trim() : '')
+            const response = await ctx.remote.commands.execute(sessionId, line, [])
+            if (!response.ok) throw new Error(response.error.message)
+            const result = response.value?.result
+            if (!result || result.kind === 'error') throw new Error(result?.text || 'team-spawn unavailable')
+            setNotice(t('pullSuccess') + ' · ' + target)
+            setTask('')
+            refresh()
+            try { await ctx.sessions?.refreshProjections(sessionId) } catch { /* projection also updates by push */ }
+          } catch (e) { setError(t('pullFailed') + e.message) }
+          finally { setBusy(false) }
+        }
+        return box('add',
+          sub('hint', t('pullHint')),
+          field('role', t('ruleRole'), h('select', {
+            key: 'role', 'aria-label': t('ruleRole'), style: input, value: roleId, disabled: busy,
+            onChange: e => { selectRole(e.target.value); setNotice(''); setError('') },
+          }, roles.map(r => h('option', { key: r.id, value: r.id }, r.name || r.id)))),
+          projects.length === 0 ? null : field('project', t('teamScope'), h('select', {
+            key: 'project', 'aria-label': t('teamScope'), style: input, value: project, disabled: busy,
+            onChange: e => { selectProject(e.target.value); setNotice(''); setError('') },
+          }, [
+            h('option', { key: 'none', value: '', disabled: required }, required ? t('teamChoose') : t('teamShared')),
+            ...projects.map(p => h('option', { key: p.id, value: p.id }, p.name + ' · ' + p.id)),
+          ])),
+          field('task', t('teamTask'), h('input', {
+            key: 'task', style: input, placeholder: t('pullTaskPlaceholder'), value: task, disabled: busy,
+            onChange: e => { setTask(e.target.value); setNotice('') },
+          })),
+          !roles.length ? sub('empty', t('pullNoRoles')) : !valid ? null : sub('preview', match
+            ? t('teamReuse') + ' · ' + match.name : t('teamCreate') + ' · ' + roleId + (project ? '@' + project : '')),
+          flag(error, true), flag(notice),
+          btn('add', busy ? t('pulling') : task.trim() ? t('teamSend') : t('teamConfirm'), pull, 'atr-main', { disabled: busy || !valid }),
+        )
+      }
+
       function GatesPage({ sessionId, refresh }) {
         const [view, setView] = React.useState(null)
         const [error, setError] = React.useState('')
-        const [busy, setBusy] = React.useState('')
-        const [reloadKey, setReloadKey] = React.useState(0)
+        const [busy, setBusy] = React.useState(false)
+        const [confirm, setConfirm] = React.useState('')
+        const [version, reload] = React.useState(0)
         React.useEffect(() => {
-          if (sessionId === undefined) return undefined
-          let cancelled = false
-          fetch(`/agent-team-roles/gates/${encodeURIComponent(sessionId)}`)
-            .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
-            .then((data) => {
-              if (cancelled) return
-              setView({ gates: Array.isArray(data.gates) ? data.gates : [], reason: data.reason ?? '' })
-              setError('')
+          let alive = true
+          setConfirm('')
+          setView(null)
+          setError('')
+          fetch('/agent-team-roles/gates/' + encodeURIComponent(sessionId))
+            .then(res => {
+              if (!res.ok) throw new Error('HTTP ' + res.status)
+              return res.json()
             })
-            .catch((caught) => {
-              if (!cancelled) setError(`${t('gatesLoadFailed')}${caught.message}`)
-            })
-          return () => {
-            cancelled = true
-          }
-        }, [sessionId, refresh, reloadKey])
-        const stateLabel = (gate) => {
-          if (!gate.applicable) return t('gateStateNa')
-          if (gate.state === 'off-session') return t('gateStateOffSession')
-          if (gate.state === 'off-global') return t('gateStateOffGlobal')
-          if (gate.state === 'on-session') return t('gateStateOnSession')
-          return t('gateStateOn')
-        }
-        const disabledNow = (gate) => gate.state === 'off-session' || gate.state === 'off-global'
-        const toggle = async (gate) => {
-          if (busy !== '' || sessionId === undefined) return
-          setBusy(gate.id)
+            .then(data => { if (alive) setView(data) })
+            .catch(e => { if (alive) setError(t('gatesLoadFailed') + e.message) })
+          return () => { alive = false }
+        }, [sessionId, refresh, version])
+        const toggle = async (gate, action) => {
+          if (busy || !gate.applicable || (action === 'disable' && confirm !== gate.id)) return
+          setBusy(true)
           setError('')
           try {
-            const line = `/team-gates ${disabledNow(gate) ? 'enable' : 'disable'} ${gate.id}`
-            const response = await ctx.remote.commands.execute(sessionId, line, [])
+            const response = await ctx.remote.commands.execute(sessionId, '/team-gates ' + action + ' ' + gate.id, [])
             if (!response.ok) throw new Error(response.error.message)
-            if (response.value === undefined) throw new Error('team-gates command is unavailable')
-            if (response.value.result.kind === 'error') {
-              throw new Error(response.value.result.text)
-            }
-            setReloadKey((current) => current + 1)
-          } catch (caught) {
-            setError(`${t('gatesToggleFailed')}${caught.message}`)
-          } finally {
-            setBusy('')
-          }
+            const result = response.value?.result
+            if (!result || result.kind === 'error') throw new Error(result?.text || 'team-gates unavailable')
+            reload(n => n + 1)
+          } catch (e) { setError(t('gatesToggleFailed') + e.message) }
+          finally { setBusy(false); setConfirm('') }
         }
-        const rows = view === null ? [] : view.gates
+        const states = { 'off-session': 'gateStateOffSession', 'off-global': 'gateStateOffGlobal', 'on-session': 'gateStateOnSession' }
         return h(React.Fragment, null, [
-          h('small', { key: 'scope', style: small }, t('gatesHint')),
-          error === '' ? null : h('div', { key: 'error', style: banner('state-error') }, error),
-          h('div', {
-            key: 'list',
-            style: { display: 'flex', flexDirection: 'column', gap: 6, overflowY: 'auto', minHeight: 0 },
-          }, view === null
-            ? [h('span', { key: 'loading', style: small }, t('loading'))]
-            : rows.length === 0
-              ? [h('span', { key: 'empty', style: small }, view.reason !== '' ? view.reason : t('gatesEmpty'))]
-              : rows.map((gate) => h('div', {
-                  key: gate.id,
-                  style: {
-                    display: 'grid',
-                    gridTemplateColumns: 'minmax(0, 1fr) auto',
-                    gap: 8,
-                    alignItems: 'center',
-                    padding: '8px 10px',
-                    border: '1px solid var(--dsw-alias-border-l1)',
-                    borderRadius: 8,
-                    background: 'var(--dsw-alias-bg-layer-1)',
-                  },
-                }, [
-                  h('div', { key: 'copy', style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 } }, [
-                    h('div', { key: 'line', style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } }, [
-                      h('span', { key: 'id', style: { fontSize: 13, fontWeight: 600 } }, gate.id),
-                      h('span', {
-                        key: 'state',
-                        style: {
-                          ...small,
-                          fontSize: 10,
-                          padding: '1px 6px',
-                          borderRadius: 999,
-                          background: 'var(--dsw-alias-bg-layer-2)',
-                          whiteSpace: 'nowrap',
-                        },
-                      }, stateLabel(gate)),
-                    ]),
-                    h('span', { key: 'deny', style: { ...small, fontSize: 11, fontFamily: 'monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-                      `deny ${gate.deny} ← ${gate.require}`),
-                    gate.description === '' ? null : h('span', { key: 'desc', style: { ...small, fontSize: 11 } }, gate.description),
-                  ]),
-                  h('button', {
-                    key: 'toggle',
-                    type: 'button',
-                    style: primaryButton,
-                    disabled: busy !== '' || !gate.applicable,
-                    onClick: () => toggle(gate),
-                  }, busy === gate.id ? t('saving') : disabledNow(gate) ? t('gatesEnable') : t('gatesDisable')),
-                ]))),
+          sub('scope', t('teamGatesHint') + ' ' + t('teamGatePolicy')),
+          flag(error, true),
+          !view ? (!error && sub('loading', t('loading'))) : !view.gates?.length
+            ? sub('empty', view.reason || t('gatesEmpty'))
+            : view.gates.map(gate => {
+              const off = ['off-global', 'off-session'].includes(gate.state)
+              const pending = gate.id === confirm
+              const summary = gate.deny + ' ← ' + gate.require
+              return box(gate.id,
+                bar('title', h('strong', { key: 'id' }, gate.id),
+                  sub('state', t(!gate.applicable ? 'gateStateNa' : states[gate.state] || 'gateStateOn')),
+                  pending ? null : btn('change', t(off ? 'gatesEnable' : 'gatesDisable'),
+                    () => off ? toggle(gate, 'enable') : setConfirm(gate.id), 'atr-bordered',
+                    { disabled: busy || !gate.applicable, 'aria-label': t(off ? 'gatesEnable' : 'gatesDisable') + ' ' + gate.id })),
+                gate.description && sub('desc', gate.description),
+                pending ? h('div', { key: 'warning', className: 'atr-stack atr-warning', role: 'alert' }, [
+                  t('teamGateWarning'), h('code', { key: 'what' }, summary),
+                  bar('actions', btn('cancel', t('modelCancel'), () => setConfirm(''), 'atr-bordered', { disabled: busy }),
+                    btn('confirm', t('teamGateConfirm'), () => toggle(gate, 'disable'), 'atr-danger', { disabled: busy })),
+                ]) : h('details', { key: 'details' }, [
+                  h('summary', { key: 'what', style: { cursor: 'pointer' } }, t('teamGateDetails')),
+                  h('code', { key: 'rule' }, summary),
+                ]),
+              )
+            }),
+          view?.history?.length ? box('history', h('strong', { key: 'title' }, t('teamGateHistory')),
+            ...view.history.map((entry, i) => sub(String(i), new Date(entry.at).toLocaleString() + ' · '
+              + t(entry.action === 'disable' ? 'gatesDisable' : 'gatesEnable') + ' · ' + entry.id))) : null,
         ])
       }
 
-      function TeamButton({ sessionId }) {
-        const [page, setPage] = React.useState(null)
-        const [refresh, setRefresh] = React.useState(0)
+      function useTeam(sessionId, active, version) {
+        const [team, setTeam] = React.useState(null)
+        const [error, setError] = React.useState('')
+        const [loading, setLoading] = React.useState(false)
+        React.useEffect(() => {
+          if (!active) return
+          let alive = true
+          let pending = false
+          const read = async () => {
+            if (pending || !alive) return
+            pending = true
+            try {
+              const signal = typeof AbortSignal !== 'undefined' ? AbortSignal.timeout?.(10000) : undefined
+              const res = await fetch('/agent-team-roles/member-models?rootId=' + encodeURIComponent(sessionId), { signal })
+              if (!res.ok) throw new Error('HTTP ' + res.status)
+              const data = await res.json()
+              if (!alive) return
+              const root = data.roots?.find(row => row.rootId === sessionId)
+              setTeam(root || null)
+              setError(root ? '' : t('membersNoTeam'))
+            } catch (e) {
+              if (alive) setError(t('membersRefreshFailed') + e.message)
+            } finally {
+              pending = false
+              if (alive) setLoading(false)
+            }
+          }
+          setLoading(true)
+          void read()
+          const timer = window.setInterval?.(read, 3000)
+          return () => { alive = false; window.clearInterval?.(timer) }
+        }, [sessionId, active, version])
+        return { team, error, loading }
+      }
+
+      function TeamDialog({ sessionId, trigger, close, running, roles }) {
+        const [page, setPage] = React.useState('members')
+        const [filter, setFilter] = React.useState('')
+        const [selected, select] = React.useState('')
+        const [version, bump] = React.useState(0)
+        const [more, setMore] = React.useState(false)
         const [applying, setApplying] = React.useState(false)
         const [notice, setNotice] = React.useState('')
+        const [failure, setFailure] = React.useState('')
         const [position, setPosition] = React.useState({})
-        const trigger = React.useRef(null)
         const popup = React.useRef(null)
-        const open = page !== null
-        const place = () => {
-          const rect = trigger.current.getBoundingClientRect()
-          const width = Math.min(480, window.innerWidth - 16)
-          setPosition({ width, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), bottom: window.innerHeight - rect.top + 6, maxHeight: Math.max(40, rect.top - 14) })
-        }
-        const close = () => { setPage(null); trigger.current?.focus() }
-        // One click = apply the current Settings to live members, then reload the
-        // view. Personas and tool policy already read the live role; this covers
-        // the captured model route and private skills.
-        const applySettings = async () => {
-          if (applying) return
-          setApplying(true)
+        const settings = page === 'settings'
+        const active = ['members', 'details', 'projects', 'add', 'apply'].includes(page)
+        const { team, loading, error } = useTeam(sessionId, active, version)
+        const refresh = () => bump(v => v + 1)
+        const navigate = next => {
+          setMore(false)
           setNotice('')
-          try {
-            const response = await fetch('/agent-team-roles/apply-settings', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ rootId: sessionId }),
-            })
-            if (!response.ok) {
-              const body = await response.json().catch(() => ({}))
-              throw new Error(body.error ?? `HTTP ${response.status}`)
-            }
-            const data = await response.json()
-            const count = Array.isArray(data.members) ? data.members.length : 0
-            setNotice(`${t('appliedMembers')} ${count} ${t('appliedMembersUnit')}`)
-            setRefresh(current => current + 1)
-          } catch (caught) {
-            setNotice(`${t('applyFailed')}${caught.message}`)
-          } finally {
-            setApplying(false)
-          }
+          setFailure('')
+          setPage(next)
         }
+        const back = () => navigate('members')
+        const rootPage = ['members', 'projects', 'gates'].includes(page)
         React.useEffect(() => {
-          if (!open) return
           popup.current?.focus()
-          const outside = event => {
-            if (!popup.current?.contains(event.target) && !trigger.current?.contains(event.target)) setPage(null)
+          if (popup.current) popup.current.scrollTop = 0
+        }, [page])
+        React.useEffect(() => {
+          const place = () => {
+            const rect = trigger.current?.getBoundingClientRect()
+            if (!rect) return
+            const width = Math.min(468, window.innerWidth - 16)
+            const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+            const bottom = rect.bottom ?? rect.top
+            const below = window.innerHeight - bottom
+            const above = rect.top >= 380 || rect.top >= below
+            const anchor = above ? { bottom: window.innerHeight - rect.top + 6 } : { top: bottom + 6 }
+            setPosition({ left, width, ...anchor, maxHeight: Math.min(690, (above ? rect.top : below) - 14) })
           }
-          const key = event => { if (event.key === 'Escape') { event.preventDefault(); close() } }
+          place()
+          const outside = e => {
+            if (!settings && !popup.current?.contains(e.target) && !trigger.current?.contains(e.target)) close(false)
+          }
+          const key = e => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return
+            e.preventDefault()
+            if (more) setMore(false)
+            else if (!rootPage) back()
+            else close()
+          }
           document.addEventListener('pointerdown', outside, true)
           document.addEventListener('keydown', key)
           window.addEventListener('resize', place)
@@ -3948,38 +4112,129 @@ window.__ModuleLoader__.load({
             window.removeEventListener('resize', place)
             window.removeEventListener('scroll', place, true)
           }
-        }, [open])
-        const action = (key, label, text, fn, extra = {}) => h('button', {
-          key, type: 'button', title: label, 'aria-label': label, onClick: fn, style: button, ...extra,
-        }, text)
-        const panel = !open ? null : h('section', {
-          key: 'panel', ref: popup, tabIndex: -1, role: 'dialog', 'aria-label': t('teamTitle'),
-          style: { position: 'fixed', ...position, boxSizing: 'border-box', zIndex: 1001, display: 'flex', flexDirection: 'column', gap: 10, overflow: 'auto', padding: 12, borderRadius: 12, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-overlay)', color: 'var(--dsw-alias-label-primary)', boxShadow: '0 8px 32px #0003' },
-        }, [
-          h('div', { key: 'header', style: { ...row, gap: 6 } }, [
-            h('strong', { key: 'title', style: { flex: 1 } }, t('teamTitle')),
-            page !== 'pull' && action('refresh', t('applySettings'), '↻', () => { void applySettings() }, { disabled: applying }),
-            action('close', t('teamClose'), '×', close),
+        }, [settings, rootPage, more])
+
+        const projects = team?.projects || []
+        const members = team?.members || []
+        const scoped = filter && projects.some(p => p.id === filter) ? filter : ''
+        const visible = scoped ? members.filter(m => m.project === scoped) : members
+        const lead = { ...team?.lead, name: 'Lead', roleId: 'lead', lead: true, source: 'session',
+          status: running === true ? 'running' : running === false ? 'idle' : 'unknown' }
+        const member = selected === '' ? lead : members.find(m => m.name === selected)
+        const stale = !!error || !team
+        const apply = async () => {
+          if (stale || !sessionId || applying || page !== 'apply') return
+          setApplying(true)
+          setFailure('')
+          try {
+            const res = await fetch('/agent-team-roles/apply-settings', {
+              method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rootId: sessionId }),
+            })
+            const data = await res.json()
+            if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status)
+            const updated = data.members.filter(m => m.applied?.length).length
+            back()
+            setNotice(t('appliedMembers') + ' ' + updated + ' ' + t('appliedMembersUnit')
+              + (updated < data.members.length ? ' · ' + t('teamNoChanges') + ' ' + (data.members.length - updated) : ''))
+            refresh()
+          } catch (e) { setFailure(t('applyFailed') + e.message) }
+          finally { setApplying(false) }
+        }
+        const person = m => {
+          const title = roleTitle(m)
+          const model = [m.model?.split('/').pop() || t('membersNoModel'), source(m)].join(' · ')
+          return h('button', {
+            key: m.lead ? 'lead' : 'person-' + m.name, type: 'button', className: 'atr-person',
+            'aria-label': [t('teamDetails'), title, m.project && projectName(projects, m.project), !title.includes(m.name) && m.name, model].filter(Boolean).join(' · '), title: modelText(m),
+            onClick: () => { select(m.lead ? '' : m.name); navigate('details') },
+          }, [
+            roleIcon(m.roleId || m.name),
+            h('span', { key: 'copy', className: 'atr-copy' }, [
+              h('strong', { key: 'name' }, title), sub('model', model),
+            ]),
+            m.project && !scoped ? h('span', { key: 'project', className: 'atr-chip', title: m.project }, projectName(projects, m.project)) : null,
+            state(error && !m.lead ? { status: 'unknown' } : m), leadIcon('m9 6 6 6-6 6', 14),
+          ])
+        }
+        const screens = {
+          members: () => [
+            projects.length > 0 && h('div', { key: 'filters', className: 'atr-filter' }, [
+              { id: '', name: t('teamAll') }, ...projects,
+            ].map(p => btn('filter-' + p.id, p.name, () => setFilter(p.id), '', { 'aria-pressed': scoped === p.id, title: p.id || p.name }))),
+            team && h('div', { key: 'people', className: 'atr-list' }, [
+              !scoped && person(lead), ...visible.map(person),
+              !visible.length && h('div', { key: 'empty', style: { padding: 12 } }, sub('hint', t('membersEmpty'))),
+            ]),
+          ],
+          projects: () => projects.map(p => {
+            const group = members.filter(m => m.project === p.id)
+            return box('project-' + p.id,
+              bar('head', h('strong', { key: 'label' }, p.name + ' · ' + p.id),
+                btn('open', t('teamMembers') + ' ' + group.length, () => { setFilter(p.id); back() }, 'atr-bordered')),
+              sub('roles', group.map(m => m.name).join(' · ') || t('membersEmpty')),
+              p.dependsOn?.length ? sub('deps', t('teamDependencies') + ' · ' + p.dependsOn.map(id => projectName(projects, id)).join(', ')) : null,
+            )
+          }),
+          gates: () => h(GatesPage, { sessionId, refresh: version }),
+          details: () => member ? h(MemberDetails, { key: selected, member: error && !member.lead ? { ...member, status: 'unknown' } : member,
+            projects, sessionId, refresh, stale, reportsTo: roles?.find(r => r.id === member.roleId)?.reportsTo }) : sub('gone', t('teamUnavailable')),
+          add: () => team && h(AddMember, { team, sessionId, refresh, initialProject: scoped, stale }),
+          log: () => h(SettingsLogPanel, { t, version }),
+          apply: () => box('apply', t('teamApplyHint'), bar('actions',
+            btn('cancel', t('modelCancel'), back, 'atr-bordered', { disabled: applying }),
+            btn('confirm', t('teamApplyConfirm'), apply, 'atr-main', { disabled: applying || stale || loading }))),
+        }
+        const titles = { add: 'pullMembers', details: 'teamDetails', apply: 'applySettings', log: 'logTab' }
+        const count = visible.filter(m => activity(m.status) === 'running').length
+        const tabs = [['members', 'teamMembers'], ...(projects.length ? [['projects', 'teamProjects']] : []), ['gates', 'gatesModel']]
+        const dialog = { ref: popup, role: 'dialog', tabIndex: -1, 'aria-label': t('teamTitle') }
+        if (settings) return h('div', { style: { position: 'fixed', inset: 0, zIndex: 1002, background: '#0005', display: 'grid', placeItems: 'center' } },
+          h('section', { ...dialog, 'aria-label': t('teamSettings'), 'aria-modal': true, style: {
+            background: 'var(--dsw-alias-bg-base, Canvas)', width: 'min(1100px,96vw)', height: '92vh', overflow: 'auto', borderRadius: 14,
+          } }, h(Settings, { close: back })))
+        return h('section', { ...dialog, className: 'atr-team', style: position }, [
+          h('style', { key: 'style' }, TEAM_CSS),
+          bar('header',
+            !rootPage && icon('back', t('teamBack'), 'm15 6-6 6 6 6', back, { disabled: applying }),
+            h('strong', { key: 'title' }, t(titles[page] || 'teamTitle')),
+            page === 'members' && team && !error && sub('count', count + '/' + visible.length + ' ' + t('leadAgentRunning')),
+            page !== 'apply' && icon('refresh', t('refresh'), 'M20 11a8 8 0 1 0-2 6M20 4v7h-7', () => { setMore(false); setNotice(''); refresh() }, { disabled: loading && active }),
+            rootPage && icon('more', t('teamMore'), 'M5 12h.5M12 12h.5M19 12h.5', () => setMore(!more), { 'aria-expanded': more }),
+            icon('close', t('teamClose'), 'M6 6l12 12M18 6 6 18', () => close())),
+          more && bar('menu', ...[['apply','applySettings'],['log','logTab'],['settings','teamSettings']].map(([id, key]) =>
+            btn(id, t(key), () => navigate(id), 'atr-bordered'))),
+          rootPage && h('div', { key: 'tabs', className: 'atr-tabs' }, tabs.map(([id, key]) =>
+            btn(id, t(key), () => navigate(id), '', { 'aria-pressed': id === page }))),
+          h('div', { key: page, className: 'atr-scroll atr-stack' }, [
+            flag(failure || (active && (error || (team?.projectError && t('projectBoardError')))), true),
+            flag(notice), active && !team && !error && sub('loading', t('loading')), screens[page](),
           ]),
-          notice === '' ? null : h('div', { key: 'notice', style: small }, notice),
-          h('div', { key: 'pages', style: row }, ['members', 'gates'].map(id => {
-            const selected = page === id || (page === 'pull' && id === 'members')
-            const label = t(id === 'members' ? 'teamMembers' : 'gatesModel')
-            return action(id, label, label, () => setPage(id), { 'aria-pressed': selected, style: selected ? primaryButton : button })
-          })),
-          page === 'pull' ? h(PullPage, { key: 'pull', sessionId, onPulled: () => setRefresh(n => n + 1) }) : page === 'gates' ? h(GatesPage, { key: 'gates', sessionId, refresh }) : h(MembersPage, { key: 'members', sessionId, reloadKey: refresh }),
-          page === 'members' && action('add', t('pullMembers'), `＋ ${t('pullMembers')}`, () => setPage('pull'), { style: { ...button, alignSelf: 'flex-start' } }),
+          page === 'members' && btn('add', t('pullMembers'), () => navigate('add'), 'atr-add',
+            { disabled: stale || team?.projectError, 'aria-label': t('pullMembers') }, [leadIcon('M5 12h14M12 5v14', 16), t('pullMembers')]),
         ])
-        return h(React.Fragment, null, [action('team', t('teamPanel'), [h(TeamRolesIcon, { key: 'icon', size: 15 }), t('teamPanel')], () => {
-          if (open) close(); else { place(); setPage('members') }
-        }, { ref: trigger, 'aria-haspopup': 'dialog', 'aria-expanded': open, style: { ...button, display: 'inline-flex', gap: 5, alignItems: 'center', padding: '4px 8px' } }), panel && (createPortal ? createPortal(panel, document.body) : panel)])
+      }
+
+      function TeamButton({ sessionId, running, roles }) {
+        const [open, setOpen] = React.useState(false)
+        const trigger = React.useRef(null)
+        const close = (focus = true) => { setOpen(false); if (focus) trigger.current?.focus() }
+        const dialog = open && h(TeamDialog, { key: 'dialog', trigger, sessionId, close, running, roles })
+        return h(React.Fragment, null, [
+          h('button', {
+            key: 'team', type: 'button', title: t('teamPanel'), 'aria-label': t('teamPanel'), ref: trigger,
+            'aria-haspopup': 'dialog', 'aria-expanded': open, onClick: () => open ? close() : setOpen(true),
+            style: { ...button, display: 'inline-flex', gap: 5, alignItems: 'center', padding: '4px 8px' },
+          }, [h(TeamRolesIcon, { key: 'icon', size: 15 }), t('teamPanel')]),
+          open && (createPortal ? createPortal(dialog, document.body) : dialog),
+        ])
       }
       return function TeamControl({ sessionId, useSessions }) {
         const preset = useSessions?.(state => state.byId?.[sessionId]?.projectionValues?.agentPreset)
-        if (preset !== 'team-lead') return null
-        const LeadStatusLauncher = createLeadStatusLauncher(ctx, t)
+        const running = useSessions?.(state => state.byId?.[sessionId]?.running)
+        const roles = useSessions?.(state => state.byId?.[sessionId]?.projectionValues?.agentTeamRoster?.roles)
+        if (!sessionId || preset !== 'team-lead') return null
         return h(React.Fragment, null, [
-          h(TeamButton, { key: 'team', sessionId }),
+          h(TeamButton, { key: sessionId, sessionId, running, roles }),
           h(LeadStatusLauncher, { key: 'lead-status', sessionId }),
         ])
       }
@@ -3996,64 +4251,94 @@ window.__ModuleLoader__.load({
     }
 
     /** Panel styling lives in one scoped block so hover, focus and reduced motion stay out of inline styles. */
-    const LEAD_MEMBER_CSS = [
-      '.atr-tm-list{display:flex;flex-direction:column;gap:1px}',
-      '.atr-tm-item{border-bottom:1px solid var(--dsw-alias-border-l1)}',
-      '.atr-tm-item:last-child{border-bottom:none}',
-      '.atr-tm-row{display:flex;align-items:center;gap:8px;width:100%;padding:6px 2px;background:none;',
-      'border:0;cursor:pointer;text-align:left;color:inherit;font:inherit;border-radius:6px}',
-      '.atr-tm-row:hover{background:var(--dsw-alias-bg-l2)}',
-      '.atr-tm-dot{width:8px;height:8px;border-radius:999px;flex:none;background:var(--dsw-alias-border-l2)}',
-      '.atr-tm-dot--running{background:#2f7d4f;animation:atr-pulse 1.4s ease-in-out infinite}',
-      '.atr-tm-dot--idle{background:var(--dsw-alias-border-l2)}',
-      '.atr-tm-dot--unknown{background:transparent;border:1px solid var(--dsw-alias-border-l2)}',
-      '@keyframes atr-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.78)}}',
-      '.atr-tm-name{font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.atr-tm-wait{font-size:10px;opacity:.6;margin-left:auto;margin-right:6px}',
-      '.atr-tm-pill{font-size:10px;padding:1px 6px;border-radius:999px;flex:none;margin-left:auto;',
-      'border:1px solid var(--dsw-alias-border-l1);opacity:.85}',
-      '.atr-tm-pill--blocked{border-color:#c0564a;color:#c0564a;opacity:1}',
-      '.atr-tm-pill--done{border-color:#2f7d4f;color:#2f7d4f;opacity:1}',
-      '.atr-tm-detail{padding:2px 2px 8px 16px;display:flex;flex-direction:column;gap:3px}',
-      '.atr-tm-detail__text{font-size:12px;line-height:1.5;opacity:.9;word-break:break-word;margin:0}',
-      '.atr-tm-detail__empty{font-size:12px;opacity:.45;font-style:italic;margin:0}',
-      '.atr-tm-detail__blocked{font-size:12px;color:#c0564a;margin:0}',
-      '.atr-tm-detail__meta{font-size:11px;opacity:.65;margin:0;word-break:break-all}',
-      '.atr-tm-switch{margin-left:6px;display:inline-flex;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;overflow:hidden}',
-      '.atr-tm-switch__btn{font-size:10px;padding:1px 7px;border:0;background:none;color:inherit;opacity:.55;cursor:pointer;font:inherit}',
-      '.atr-tm-switch__btn.is-on{background:var(--dsw-alias-bg-l2);opacity:1;font-weight:600}',
-      '.atr-tm-graph{padding:4px 0 8px}',
-      '.atr-tm-svg{width:100%;height:auto;display:block;overflow:visible}',
-      '.atr-tm-svg-lead{font-size:5px;opacity:.6;fill:currentColor}',
-      '.atr-tm-svg-label{font-size:4px;fill:currentColor;opacity:.85}',
-      '.atr-tm-edge{stroke:var(--dsw-alias-border-l1);stroke-width:1;fill:none}',
-      '.atr-tm-circle{fill:var(--dsw-alias-bg-l1);stroke:var(--dsw-alias-border-l2);stroke-width:1.2;vector-effect:non-scaling-stroke}',
-      '.atr-tm-node--running .atr-tm-circle{stroke:#2f7d4f;stroke-width:2}',
-      '.atr-tm-node--blocked .atr-tm-circle{stroke:#c0564a;stroke-width:2}',
-      '.atr-tm-node--done .atr-tm-circle{stroke:#2f7d4f}',
-      '.atr-tm-node:hover .atr-tm-circle{fill:var(--dsw-alias-bg-l2)}',
-    ].join('\\n')
-
     const LEAD_PANEL_CSS = `
-.atr-lp { display:flex; flex-direction:column; gap:18px; padding:16px 16px 24px; font-family:inherit; color:var(--dsw-alias-label-primary); box-sizing:border-box; height:100%; max-height:100%; min-height:0; min-width:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
-.atr-lp__status { display:flex; flex-direction:column; gap:11px; }
-.atr-lp__meta { display:flex; align-items:center; gap:7px; min-width:0; font-size:11.5px; line-height:1.4; color:var(--dsw-alias-label-tertiary); font-variant-numeric:tabular-nums; }
-.atr-lp__dot { width:7px; height:7px; border-radius:50%; flex:none; background:var(--dsw-alias-state-idle-primary); }
-.atr-lp__dot--live { background:var(--dsw-alias-state-business-primary); }
-.atr-lp__dot--done { background:var(--dsw-alias-state-success-primary); }
-.atr-lp__dot--stale { background:var(--dsw-alias-state-warn-primary); }
-.atr-lp__goal { margin:0; padding-left:12px; border-left:2px solid var(--dsw-alias-brand-primary); font-size:15.5px; line-height:1.5; font-weight:600; letter-spacing:-0.005em; overflow-wrap:anywhere; }
-.atr-lp__goal--empty { border-left-color:var(--dsw-alias-border-l2); font-weight:500; color:var(--dsw-alias-label-secondary); }
-.atr-lp__hint { margin:0; font-size:12px; line-height:1.55; color:var(--dsw-alias-label-tertiary); }
-.atr-lp__hint--stale { color:var(--dsw-alias-state-warn-primary); }
-.atr-lp__block { display:flex; flex-direction:column; gap:4px; }
-.atr-lp__eyebrow { font-size:11.5px; line-height:1.4; color:var(--dsw-alias-label-tertiary); }
-.atr-lp__body { margin:0; font-size:13px; line-height:1.62; white-space:pre-wrap; overflow-wrap:anywhere; }
-.atr-lp__rule { height:1px; margin:0; border:0; background:var(--dsw-alias-border-l1); }
-.atr-lp__section { display:flex; flex-direction:column; gap:11px; }
-.atr-lp__sectionhead { display:flex; align-items:baseline; gap:8px; }
-.atr-lp__count { font-size:11.5px; line-height:1.4; color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; }
-.atr-lp__empty { margin:0; font-size:12px; line-height:1.6; color:var(--dsw-alias-label-tertiary); }
+.atr-lp {
+  --lp-muted:var(--dsw-alias-label-secondary, #687380);
+  --lp-edge:var(--dsw-alias-border-l1, rgba(128,138,150,.22));
+  --lp-surface:var(--dsw-alias-bg-layer-1, rgba(128,138,150,.18));
+  --lp-soft:var(--dsw-alias-bg-layer-2, rgba(128,138,150,.09));
+  --lp-hover:var(--dsw-alias-interactive-bg-hover, rgba(128,138,150,.12));
+  --lp-focus:var(--dsw-alias-brand-primary, #4177d8);
+  --lp-green:var(--dsw-alias-state-success-primary, #16996a);
+  --lp-red:var(--dsw-alias-state-error-primary, #cf5149);
+  --lp-amber:var(--dsw-alias-state-warn-primary, #b67419);
+  display:flex; flex-direction:column; gap:20px; padding:16px 16px 24px; box-sizing:border-box;
+  font-family:inherit; font-size:13px; line-height:1.55;
+  color:var(--dsw-alias-label-primary, inherit); height:100%; max-height:100%; min-height:0; min-width:0;
+  overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; container:lead-pane / inline-size;
+}
+.atr-lp > * { flex-shrink:0; min-width:0; overflow-wrap:anywhere; }
+.atr-lp__status { display:flex; flex-direction:column; gap:10px; }
+.atr-lp__meta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; color:var(--lp-muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.atr-lp__dot { width:7px; height:7px; border-radius:50%; flex:none; background:#99a3b2; }
+.atr-lp__dot--live { background:var(--dsw-alias-state-business-primary, #4787df); }
+.atr-lp__dot--done { background:var(--lp-green); }
+.atr-lp__dot--stale { background:var(--lp-amber); }
+.atr-lp__meta .atr-lp__dot { margin-left:3px; box-shadow:0 0 0 3px var(--lp-soft); }
+.atr-lp__goal { margin:0; font-size:17px; line-height:1.45; font-weight:650; letter-spacing:-.01em; text-wrap:pretty; }
+.atr-lp__goal--empty { font-weight:500; color:var(--lp-muted); }
+.atr-lp__hint { margin:0; font-size:12px; color:var(--lp-muted); }
+.atr-lp__hint--stale { color:var(--lp-amber); }
+.atr-lp__block { display:flex; flex-direction:column; gap:5px; margin-top:4px; }
+.atr-lp__eyebrow { font-size:13px; font-weight:600; line-height:1.45; }
+.atr-lp__block .atr-lp__eyebrow { color:var(--lp-muted); font-size:12px; font-weight:500; }
+.atr-lp__body { margin:0; font-size:13px; line-height:1.72; white-space:pre-wrap; overflow-wrap:anywhere; }
+.atr-lp__next { padding:10px 12px; gap:3px; background:var(--lp-soft); border-radius:9px; }
+.atr-lp__section { display:flex; flex-direction:column; gap:10px; }
+.atr-lp__sectionhead { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; }
+.atr-lp__count { color:var(--lp-muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.atr-lp__empty { display:flex; align-items:center; gap:8px; margin:0; padding-top:14px; border-top:1px solid var(--lp-edge); color:var(--lp-muted); font-size:12px; }
+.atr-lp__empty svg { flex:none; color:var(--lp-green); }
+.atr-lp__tasks { display:grid; gap:6px; }
+.atr-lp__task { padding:9px 11px; border-radius:8px; background:var(--lp-soft); font-size:12px; }
+.atr-lp__task summary { cursor:pointer; }
+.atr-lp__task[open] summary { margin-bottom:6px; }
+.atr-lp .atr-tm-switch { display:inline-flex; gap:2px; margin-left:auto; padding:3px; border-radius:9px; background:var(--lp-soft); }
+.atr-lp .atr-tm-switch__btn, .atr-lp .atr-tm-row {
+  appearance:none; display:flex; align-items:center; font:inherit; text-align:left; color:inherit;
+  cursor:pointer; border:0; margin:0; box-sizing:border-box; background:transparent;
+}
+.atr-lp .atr-tm-switch__btn { justify-content:center; gap:5px; font-size:12px; line-height:18px; font-weight:500; padding:4px 9px; color:var(--lp-muted); border-radius:6px; }
+.atr-lp .atr-tm-switch__btn:hover { color:inherit; }
+.atr-lp .atr-tm-switch__btn.is-on { box-shadow:0 1px 3px #00000014, 0 0 0 1px #8080801a; background:var(--lp-surface); color:inherit; }
+.atr-lp .atr-tm-row:focus-visible, .atr-lp .atr-tm-switch__btn:focus-visible, .atr-lp__task summary:focus-visible { outline:2px solid var(--lp-focus); outline-offset:-2px; }
+.atr-tm-list { display:grid; gap:7px; grid-template-columns:minmax(0,1fr); align-items:start; }
+.atr-tm-item { min-width:0; border:1px solid var(--lp-edge); border-radius:10px; }
+.atr-lp .atr-tm-row { gap:10px; width:100%; min-height:46px; padding:8px 10px; border-radius:9px; }
+.atr-lp .atr-tm-row:hover, .atr-tm-item[data-open="1"] { background:var(--lp-hover); }
+.atr-tm-icon { flex:none; display:grid; place-items:center; width:28px; height:28px; border-radius:8px; background:var(--lp-soft); color:var(--lp-muted); }
+.atr-tm-icon { background:color-mix(in srgb,var(--role-color) 11%,transparent); color:color-mix(in srgb,var(--role-color) 80%,currentColor); }
+.atr-tm-name { font-size:13px; font-weight:550; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.atr-tm-tail { margin-left:auto; display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; color:var(--lp-muted); font-size:12px; }
+.atr-tm-wait { color:var(--lp-amber); font-size:11px; }
+.atr-tm-pill { display:inline-flex; align-items:center; gap:6px; }
+.atr-tm-pill::before { content:""; width:6px; height:6px; flex:none; border-radius:50%; background:var(--state-dot,#a5aebb); }
+.atr-tm-pill--running { --state-dot:var(--dsw-alias-state-business-primary, #4787df); }
+.atr-tm-pill--blocked { --state-dot:var(--lp-red); }
+.atr-tm-pill--done { --state-dot:var(--lp-green); }
+.atr-tm-pill--unknown::before { background:transparent; border:1px solid currentColor; }
+.atr-tm-chevron { flex:none; color:var(--lp-muted); opacity:.75; }
+.atr-tm-row[aria-expanded="true"] .atr-tm-chevron { transform:rotate(180deg); }
+.atr-tm-detail { padding:0 12px 11px; display:grid; gap:5px; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+.atr-tm-detail p { margin:0; }
+.atr-tm-detail__empty, .atr-tm-detail__meta { color:var(--lp-muted); }
+.atr-tm-detail__blocked { color:var(--lp-red); }
+.atr-tm-graph { display:flex; flex-direction:column; gap:6px; }
+.atr-tm-lead { display:flex; align-items:center; gap:9px; font-weight:600; padding:2px 0 3px; }
+.atr-tm-branch { position:relative; margin-left:14px; padding:6px 0 0 19px; }
+.atr-tm-branch::before { content:""; position:absolute; left:0; top:0; bottom:0; border-left:1px solid var(--dsw-alias-border-l2, #b7c1cf); }
+.atr-tm-branch:last-child::before { bottom:auto; height:30px; }
+.atr-tm-join { position:absolute; top:25px; left:0; color:var(--dsw-alias-border-l2, #b7c1cf); }
+@container lead-pane (min-width:510px) { .atr-tm-list { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@container lead-pane (min-width:770px) { .atr-tm-list { grid-template-columns:repeat(3,minmax(0,1fr)); } .atr-lp__goal { font-size:18px; } }
+@container lead-pane (min-width:1040px) { .atr-tm-list { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@container lead-pane (max-width:295px) {
+  .atr-lp .atr-tm-switch__btn { padding-inline:7px; }
+  .atr-tm-switch__btn svg { display:none; }
+  .atr-lp .atr-tm-row { gap:7px; padding-inline:8px; }
+  .atr-tm-tail { max-width:45%; font-size:11px; }
+  .atr-tm-branch { margin-left:6px; }
+}
 .atr-lp__deps { display:flex; flex-direction:column; gap:6px; }
 .atr-lp-dep { display:flex; gap:8px; margin:0; font-size:12px; line-height:1.5; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
 .atr-lp-dep::before { content:""; width:4px; height:4px; margin-top:8px; border-radius:50%; flex:none; background:var(--dsw-alias-state-idle-primary); }
@@ -4099,6 +4384,33 @@ window.__ModuleLoader__.load({
 .atr-lp-review__a { font-size:13px; line-height:1.5; }
 @media (prefers-reduced-motion: reduce) { .atr-lp-opt, .atr-lp-btn { transition:none; } }
 `
+
+    // A role's color identifies its function. Only the separate state dot
+    // describes current activity.
+    const LEAD_ICONS = {
+      dev: ['#3576df', 'M8 6 2 12l6 6m8-12 6 6-6 6M14 3l-4 18'],
+      pm: ['#be7724', 'M9 6V4h6v2M3 7h18v13H3zM3 11q9 5 18 0M12 12v3'],
+      se: ['#8651cf', 'm12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5'],
+      tse: ['#098b85', 'M9 3h6m-5 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8'],
+      cr: ['#ba5885', 'M11 20H5V3h10l4 4v3M9 8h4m-4 4h2m8.5 4a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM19 19l3 3'],
+      cicd: ['#2283ac', 'M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-2 8M12 21V11m-4 4 4-4 4 4'],
+      general: ['#748197', 'M3 4h7v7H3zm11 0h7v7h-7zM3 15h7v6H3zm11 0h7v6h-7z'],
+      lead: ['#4471ce', 'M8 3h8v6H8zM12 9v4M5 17v-4h14v4M2 17h6v4H2zm14 0h6v4h-6z'],
+    }
+
+    function leadIcon(d, size, className) {
+      return h('svg', {
+        key: 'icon', width: size, height: size, viewBox: '0 0 24 24', className,
+        fill: 'none', stroke: 'currentColor', strokeWidth: 1.8,
+        strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
+      }, h('path', { d }))
+    }
+
+    function roleIcon(id, accent) {
+      const base = id.split('-')[0]
+      const [color, d] = Object.hasOwn(LEAD_ICONS, base) ? LEAD_ICONS[base] : LEAD_ICONS.general
+      return h('span', { key: 'role', className: 'atr-tm-icon', style: { '--role-color': accent || color } }, leadIcon(d, 16))
+    }
 
     /** Split one option's one-sentence tradeoff into its labelled parts. */
     function splitTradeoff(description) {
@@ -4182,8 +4494,7 @@ window.__ModuleLoader__.load({
         const panelQuestions = projection('agentTeamPanelQuestions', (value) => value)
         const inbox = projection('inbox', (value) => value)
         const sessionGoal = projection('goal', (value) => value)
-        // Derived roster from the session log; undefined when the host never
-        // registered it, which is the only case that still needs the poll below.
+        // The session log supplies role metadata and reports, not live activity.
         const rosterProjectionValue = projection('agentTeamRoster', (value) => value)
         const running = typeof useSessions === 'function'
           ? useSessions((state) => state?.byId?.[sessionId]?.running)
@@ -4195,7 +4506,10 @@ window.__ModuleLoader__.load({
         const [drafts, setDrafts] = React.useState(() => ({}))
         const [busy, setBusy] = React.useState('')
         const [feedback, setFeedback] = React.useState({})
-        const [roster, setRoster] = React.useState(() => leadRosterCache.get(sessionId) ?? null)
+        const [snapshot, setSnapshot] = React.useState(null)
+        const current = snapshot?.sessionId === sessionId ? snapshot : leadRosterCache.get(sessionId)
+        const roster = current?.members
+        const projectBoard = current?.product || current?.boardError ? current : null
         const [teamView, setTeamView] = React.useState('list')
         const [openMember, setOpenMember] = React.useState('')
         // Projection rows only know staffing, not residency; the running flag is
@@ -4213,6 +4527,7 @@ window.__ModuleLoader__.load({
             return {
               name,
               roleId: id,
+              reportsTo: role.reportsTo,
               description: typeof role?.description === 'string' ? role.description : '',
               color: typeof role?.color === 'string' ? role.color : '',
               status: statusByName.get(id)?.status ?? statusByName.get(name)?.status ?? 'unknown',
@@ -4226,19 +4541,27 @@ window.__ModuleLoader__.load({
         React.useEffect(() => {
           if (typeof window === 'undefined' || typeof fetch !== 'function') return undefined
           let alive = true
-          const load = () => {
-            void fetch(`/agent-team-roles/roster?rootId=${encodeURIComponent(sessionId)}`)
-              .then(async (response) => {
-                if (response === undefined || response === null || response.ok === false) return
-                const data = await response.json()
-                if (alive && Array.isArray(data?.members)) {
-                  leadRosterCache.set(sessionId, data.members)
-                  setRoster(data.members)
-                }
-              })
-              .catch(() => {
-                // A failed roster read leaves the rows marked unknown.
-              })
+          let loading = false
+          const load = async () => {
+            if (loading || !alive) return
+            loading = true
+            let data
+            try {
+              const signal = typeof AbortSignal !== 'undefined' ? AbortSignal.timeout?.(10_000) : undefined
+              const response = await fetch(`/agent-team-roles/roster?rootId=${encodeURIComponent(sessionId)}`, { signal })
+              if (!response || response.ok === false) throw new Error('Roster unavailable')
+              data = await response.json()
+              if (!Array.isArray(data?.members)) throw new Error('Invalid roster')
+            } catch {
+              const last = leadRosterCache.get(sessionId)
+              data = { ...last, stale: true, members: last?.members?.map(row => ({ ...row, status: 'unknown' })) }
+            } finally {
+              loading = false
+            }
+            if (!alive) return
+            const next = { ...data, sessionId }
+            leadRosterCache.set(sessionId, next)
+            setSnapshot(next)
           }
           load()
           // Residency is a runtime fact the session log cannot carry, so the poll
@@ -4255,7 +4578,7 @@ window.__ModuleLoader__.load({
         const agentStatusOf = (name) => {
           if (!Array.isArray(roster)) return 'unknown'
           const member = roster.find((row) => row?.name === name)
-          if (member === undefined) return roster.length === 0 ? 'missing' : 'missing'
+          if (member === undefined) return 'missing'
           return typeof member.status === 'string' ? member.status : 'unknown'
         }
 
@@ -4448,7 +4771,7 @@ window.__ModuleLoader__.load({
             h('span', { key: 'eyebrow', className: 'atr-lp__eyebrow' }, t('leadStatusUpdate')),
             h('p', { key: 'text', className: 'atr-lp__body' }, status.summary),
           ]) : null,
-          status?.next ? h('div', { key: 'next', className: 'atr-lp__block' }, [
+          status?.next ? h('div', { key: 'next', className: 'atr-lp__block atr-lp__next' }, [
             h('span', { key: 'eyebrow', className: 'atr-lp__eyebrow' }, t('leadStatusNext')),
             h('p', { key: 'text', className: 'atr-lp__body' }, status.next),
           ]) : null,
@@ -4618,200 +4941,144 @@ window.__ModuleLoader__.load({
         const liveRosterRows = Array.isArray(roster)
           ? roster.filter((row) => row !== null && typeof row === 'object' && typeof row.name === 'string' && row.name !== '')
           : []
-        const rosterRows = projectionRows !== null && projectionRows.length > 0
+        const rosterRows = !projectBoard && projectionRows !== null && projectionRows.length > 0
           ? projectionRows
           : liveRosterRows
         const rosterRunning = rosterRows.filter((row) => row.status === 'running').length
-        const teamRowText = (state) => (state === 'running'
-          ? t('leadAgentRunning')
-          : state === 'unknown' ? t('leadAgentUnknown') : t('leadAgentIdle'))
-        const teamStateOf = (row) => (row.status === 'running'
-          ? 'running'
-          : typeof row.status === 'string' ? 'idle' : 'unknown')
-        const teamPillOf = (row) => {
-          const latest = latestReportOf(typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : row.name)
-          if (latest === undefined) return { text: teamRowText(teamStateOf(row)), tone: 'plain' }
-          if (latest.status === 'blocked') return { text: t('leadTeamBlocked'), tone: 'blocked' }
-          if (latest.status === 'done') return { text: t('leadTeamDone'), tone: 'done' }
-          if (latest.status === 'in_progress') return { text: t('leadTeamWorking'), tone: 'plain' }
-          return { text: t('leadTeamIdle'), tone: 'plain' }
+        const memberId = row => row.roleId || row.name
+        const isAwaited = row => waitingAgents.includes(row.name) || waitingAgents.includes(memberId(row))
+        const stateLabel = {
+          running: t('leadAgentRunning'), idle: t('leadAgentIdle'), unknown: t('leadAgentUnknown'),
+          blocked: t('leadTeamBlocked'), done: t('leadTeamDone'), failed: t('task_failed'),
         }
-        const isAwaited = (row) => waitingAgents.includes(row.name)
-          || waitingAgents.includes(typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : row.name)
+        const memberState = (row, latest) => {
+          if (current?.stale) return 'unknown'
+          if (row.status === 'running') return 'running'
+          if (['failed', 'error'].includes(row.status)) return 'failed'
+          if (['blocked', 'done'].includes(latest?.status)) return latest.status
+          if (['done', 'completed'].includes(row.status)) return 'done'
+          if (['idle', 'inactive'].includes(row.status)) return 'idle'
+          return 'unknown'
+        }
 
-        // One line per member: dot, name, state pill, and the report count when
-        // there is one. Detail opens under the line instead of occupying the panel.
-        const teamListRows = rosterRows.map((row) => {
-          const roleId = typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : row.name
-          const state = teamStateOf(row)
-          const pill = teamPillOf(row)
-          const latest = latestReportOf(roleId)
-          const open = openMember === row.name
-          const accent = typeof row.color === 'string' && row.color !== '' ? row.color : ''
-          return h('div', { key: row.name, className: 'atr-tm-item', 'data-state': state, 'data-open': open ? '1' : '0' }, [
+        const memberRow = row => {
+          const id = memberId(row)
+          const latest = latestReportOf(id)
+          const open = openMember === id
+          const state = memberState(row, latest)
+          const display = ({ __proto__: null, cicd: 'CI/CD', pm: 'PM', se: 'SE', dev: 'DEV', cr: 'CR', tse: 'TSE', general: 'General' })[row.name] || row.name
+          return h('div', { key: id, className: 'atr-tm-item', 'data-state': state, 'data-open': open ? '1' : '0' }, [
             h('button', {
-              key: 'row',
-              type: 'button',
-              className: 'atr-tm-row',
+              key: 'row', type: 'button', className: 'atr-tm-row',
               'aria-expanded': open ? 'true' : 'false',
-              onClick: () => setOpenMember(open ? '' : row.name),
+              onClick: () => setOpenMember(open ? '' : id),
             }, [
-              h('span', {
-                key: 'dot',
-                className: `atr-tm-dot atr-tm-dot--${state}`,
-                'aria-hidden': true,
-                ...(accent === '' ? {} : { style: { background: accent } }),
-              }),
-              h('span', { key: 'name', className: 'atr-tm-name' }, row.name),
-              isAwaited(row) ? h('span', { key: 'wait', className: 'atr-tm-wait' }, t('leadTeamWaiting')) : null,
-              h('span', { key: 'pill', className: `atr-tm-pill atr-tm-pill--${pill.tone}` }, pill.text),
+              roleIcon(id, row.color),
+              h('span', { key: 'name', className: 'atr-tm-name', title: row.name }, display),
+              h('span', { key: 'state', className: 'atr-tm-tail' }, [
+                isAwaited(row) ? h('span', { key: 'wait', className: 'atr-tm-wait' }, t('leadTeamWaiting')) : null,
+                h('span', { key: 'pill', className: 'atr-tm-pill atr-tm-pill--' + (state === 'failed' ? 'blocked' : state) }, stateLabel[state]),
+              ]),
+              leadIcon('m6 9 6 6 6-6', 14, 'atr-tm-chevron'),
             ]),
             open ? h('div', { key: 'detail', className: 'atr-tm-detail' }, [
-              h('p', {
-                key: 'summary',
-                className: latest === undefined || latest.summary === ''
-                  ? 'atr-tm-detail__empty' : 'atr-tm-detail__text',
-              }, latest === undefined || latest.summary === '' ? t('leadTeamNoReport') : latest.summary),
-              latest?.blockers ? h('p', { key: 'blockers', className: 'atr-tm-detail__blocked' }, `⛔ ${latest.blockers}`) : null,
-              latest?.evidence ? h('p', { key: 'evidence', className: 'atr-tm-detail__meta' }, `${t('leadTeamEvidence')}：${latest.evidence}`) : null,
-              latest?.next ? h('p', { key: 'next', className: 'atr-tm-detail__meta' }, `→ ${latest.next}`) : null,
+              row.description ? h('p', { key: 'description', className: 'atr-tm-detail__meta' }, row.description) : null,
+              h('p', { key: 'summary', className: latest?.summary ? 'atr-tm-detail__text' : 'atr-tm-detail__empty' },
+                latest?.summary || t('leadTeamNoReport')),
+              latest?.blockers ? h('p', { key: 'blockers', className: 'atr-tm-detail__blocked' }, latest.blockers) : null,
+              latest?.evidence ? h('p', { key: 'evidence', className: 'atr-tm-detail__meta' }, t('leadTeamEvidence') + ' · ' + latest.evidence) : null,
+              latest?.next ? h('p', { key: 'next', className: 'atr-tm-detail__meta' }, t('leadStatusNext') + ' · ' + latest.next) : null,
             ]) : null,
           ])
-        })
+        }
 
-        // Reporting-line graph: lead on top, then one row per depth. Edges come
-        // from reportsTo, so the drawing follows the organisation, not the order.
-        const graphNodes = (() => {
-          const byId = new Map()
+        // A vertical tree keeps names readable at sidebar widths. Render the
+        // same disclosure buttons in both views, including disconnected roles.
+        const reportingTree = () => {
+          const children = new Map()
           for (const row of rosterRows) {
-            const id = typeof row.roleId === 'string' && row.roleId !== '' ? row.roleId : row.name
-            byId.set(id, row)
+            const parent = row.reportsTo || 'lead'
+            if (!children.has(parent)) children.set(parent, [])
+            children.get(parent).push(row)
           }
-          const parentOf = (id) => {
-            const role = Array.isArray(rosterProjectionValue?.roles)
-              ? rosterProjectionValue.roles.find((entry) => entry?.id === id)
-              : undefined
-            const parent = typeof role?.reportsTo === 'string' && role.reportsTo !== '' ? role.reportsTo : 'lead'
-            return parent === id || !byId.has(parent) ? 'lead' : parent
+          const visited = new Set()
+          const branch = (row, depth) => {
+            const id = memberId(row)
+            if (visited.has(id)) return null
+            visited.add(id)
+            return h('div', { key: id, className: 'atr-tm-branch' }, [
+              h('svg', { key: 'join', className: 'atr-tm-join', width: 19, height: 10, 'aria-hidden': true }, [
+                h('line', { key: 'bar', x1: 0, y1: 5, x2: 19, y2: 5, stroke: 'currentColor' }),
+                h('circle', { key: 'node', cx: 10, cy: 5, r: 2.5, fill: 'currentColor' }),
+              ]),
+              memberRow(row),
+              depth < 5 ? (children.get(id) || []).map(child => branch(child, depth + 1)) : null,
+            ])
           }
-          const depthOf = (id) => {
-            let depth = 0
-            let cursor = id
-            const seen = new Set([id])
-            while (depth < 6) {
-              const parent = parentOf(cursor)
-              if (parent === 'lead') break
-              if (seen.has(parent)) break
-              seen.add(parent)
-              cursor = parent
-              depth += 1
-            }
-            return depth
-          }
-          const rows = []
-          for (const [id, row] of byId) rows.push({ id, row, depth: depthOf(id) })
-          rows.sort((left, right) => left.depth - right.depth || left.id.localeCompare(right.id))
-          const widths = []
-          for (const entry of rows) widths[entry.depth] = (widths[entry.depth] ?? 0) + 1
-          const placed = []
-          const cursorOf = new Map()
-          for (const entry of rows) {
-            const total = widths[entry.depth] ?? 1
-            const index = cursorOf.get(entry.depth) ?? 0
-            cursorOf.set(entry.depth, index + 1)
-            const x = ((index + 1) / (total + 1)) * 100
-            const y = 18 + entry.depth * 52
-            placed.push({ ...entry, x, y })
-          }
-          const maxDepth = placed.reduce((max, entry) => Math.max(max, entry.depth), 0)
-          return { placed, height: 40 + maxDepth * 52 }
-        })()
-
-        const teamGraph = rosterRows.length === 0 ? null : h('div', { key: 'graph', className: 'atr-tm-graph' }, [
-          h('svg', {
-            key: 'svg',
-            viewBox: `0 0 100 ${graphNodes.height}`,
-            preserveAspectRatio: 'none',
-            className: 'atr-tm-svg',
-            role: 'img',
-            'aria-label': t('leadTeamGraphView'),
-          }, [
-            h('text', { key: 'lead', x: 50, y: 10, className: 'atr-tm-svg-lead', 'text-anchor': 'middle' }, 'Lead'),
-            ...graphNodes.placed.map((entry) => {
-              const parent = graphNodes.placed.find((candidate) => candidate.id === (() => {
-                const role = Array.isArray(rosterProjectionValue?.roles)
-                  ? rosterProjectionValue.roles.find((row) => row?.id === entry.id)
-                  : undefined
-                const reportsTo = typeof role?.reportsTo === 'string' && role.reportsTo !== '' ? role.reportsTo : 'lead'
-                return reportsTo === entry.id ? 'lead' : reportsTo
-              })())
-              const x1 = parent === undefined ? 50 : parent.x
-              const y1 = parent === undefined ? 14 : parent.y + 6
-              return h('line', {
-                key: `edge:${entry.id}`,
-                x1, y1, x2: entry.x, y2: entry.y - 6,
-                className: 'atr-tm-edge',
-                'vector-effect': 'non-scaling-stroke',
-              })
-            }),
-            ...graphNodes.placed.map((entry) => {
-              const state = teamStateOf(entry.row)
-              const pill = teamPillOf(entry.row)
-              return h('g', {
-                key: `node:${entry.id}`,
-                className: `atr-tm-node atr-tm-node--${state} atr-tm-node--${pill.tone}`,
-                onClick: () => setOpenMember(openMember === entry.row.name ? '' : entry.row.name),
-                style: { cursor: 'pointer' },
-              }, [
-                h('circle', { key: 'c', cx: entry.x, cy: entry.y, r: 6, className: 'atr-tm-circle' }),
-                h('text', { key: 't', x: entry.x, y: entry.y + 15, className: 'atr-tm-svg-label', 'text-anchor': 'middle' }, entry.row.name),
-              ])
-            }),
-          ]),
-        ])
+          return h('div', { key: 'graph', className: 'atr-tm-graph' }, [
+            h('div', { key: 'head', className: 'atr-tm-lead' }, [roleIcon('lead'), 'Lead']),
+            h('div', { key: 'tree' }, [
+              ...(children.get('lead') || []).map(row => branch(row, 1)),
+              ...rosterRows.filter(row => !visited.has(memberId(row))).map(row => branch(row, 1)),
+            ]),
+          ])
+        }
 
         const teamSection = rosterRows.length === 0 ? null : h('section', { key: 'team', className: 'atr-lp__section' }, [
           h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
             h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('leadTeamTitle')),
-            h('span', { key: 'count', className: 'atr-lp__count' }, `${rosterRunning}/${rosterRows.length}`),
-            h('span', { key: 'switch', className: 'atr-tm-switch' }, [
+            h('span', { key: 'count', className: 'atr-lp__count' }, `${rosterRunning}/${rosterRows.length} ${t('leadAgentRunning')}`),
+            h('span', { key: 'switch', className: 'atr-tm-switch', role: 'group', 'aria-label': t('leadTeamTitle') }, [
               h('button', {
                 key: 'list',
                 type: 'button',
                 className: teamView === 'list' ? 'atr-tm-switch__btn is-on' : 'atr-tm-switch__btn',
                 'aria-pressed': teamView === 'list' ? 'true' : 'false',
                 onClick: () => setTeamView('list'),
-              }, t('leadTeamListView')),
+              }, [leadIcon('M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5', 14), t('leadTeamListView')]),
               h('button', {
                 key: 'graph',
                 type: 'button',
                 className: teamView === 'graph' ? 'atr-tm-switch__btn is-on' : 'atr-tm-switch__btn',
                 'aria-pressed': teamView === 'graph' ? 'true' : 'false',
                 onClick: () => setTeamView('graph'),
-              }, t('leadTeamGraphView')),
+              }, [leadIcon(LEAD_ICONS.lead[1], 14), t('leadTeamGraphView')]),
             ]),
           ]),
-          teamView === 'graph' ? teamGraph : h('div', { key: 'rows', className: 'atr-tm-list' }, teamListRows),
+          teamView === 'graph' ? reportingTree() : h('div', { key: 'rows', className: 'atr-tm-list' }, rosterRows.map(memberRow)),
         ])
 
         return h('div', { className: 'atr-lp' }, [
           h('style', { key: 'style' }, LEAD_PANEL_CSS),
-          h('style', { key: 'memberStyle' }, LEAD_MEMBER_CSS),
           statusCard,
-          teamSection,
-          h('hr', { key: 'rule', className: 'atr-lp__rule' }),
-          h('section', { key: 'needs', className: 'atr-lp__section' }, [
+          active.length ? h('section', { key: 'decisions', className: 'atr-lp__section' }, [
             h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
               h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('leadNeedsTitle')),
-              active.length === 0 ? null : h('span', { key: 'count', className: 'atr-lp__count' }, String(active.length)),
+              h('span', { key: 'count', className: 'atr-lp__count' }, String(active.length)),
             ]),
-            active.length === 0
-              ? h('p', { key: 'empty', className: 'atr-lp__empty' }, t('leadNeedsEmpty'))
-              : decisionCards,
-            questions?.timed === false && compatActive.length === 0
-              ? h('p', { key: 'legacy', className: 'atr-lp-note' }, t('leadDecisionLegacy'))
-              : null,
-          ]),
+            decisionCards,
+          ]) : null,
+          current?.stale ? h('p', { key: 'refresh', className: 'atr-lp__hint atr-lp__hint--stale', role: 'status' }, t('leadRosterUnavailable')) : null,
+          projectBoard?.boardError ? h('p', { key: 'error', className: 'atr-lp-note' }, t('projectBoardError'))
+            : !projectBoard?.tasks?.length ? null : h('section', { key: 'projects', className: 'atr-lp__section' }, [
+              h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
+                h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('projectTasks')),
+                h('span', { key: 'name', className: 'atr-lp__count' }, projectBoard.product),
+              ]),
+              h('div', { key: 'tasks', className: 'atr-lp__tasks' }, projectBoard.tasks.map(row => h('details', { key: row.id, className: 'atr-lp__task' }, [
+                h('summary', { key: 'head' },
+                  row.feature + ' · ' + row.member + ' · ' + t('task_' + row.state)),
+                h('p', { key: 'detail', className: 'atr-lp-dep' }, row.project + ' / ' + row.id + (row.summary ? ' · ' + row.summary : '')),
+              ]))),
+            ]),
+          teamSection,
+          active.length === 0 ? h('p', { key: 'empty', className: 'atr-lp__empty' }, [
+            leadIcon('M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM7.5 12l3 3 6-6', 15),
+            t('leadNeedsEmpty'),
+          ]) : null,
+          questions?.timed === false && compatActive.length === 0
+            ? h('p', { key: 'legacy', className: 'atr-lp-note' }, t('leadDecisionLegacy'))
+            : null,
           waitingAgents.length === 0 ? null : h('section', { key: 'agents', className: 'atr-lp__section' }, [
             h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [
               h('span', { key: 'label', className: 'atr-lp__eyebrow' }, t('leadAgentsTitle')),

@@ -37,8 +37,8 @@ export function lastAssistantText(events) {
 /** Whether that text asks the user a question outside code fences. */
 export function asksUserInChat(text) {
   if (typeof text !== 'string') return false
-  const plain = text.replace(FENCE, ' ')
-  if (!/[?？]/u.test(plain)) return false
+  const plain = text.replace(FENCE, ' ').replace(/`[^`]*`|「[^」]*」|“[^”]*”/gu, ' ').trim().split(/[。！!\n]/u).at(-1)
+  if (!/[?？]$/u.test(plain)) return false
   return /(你|您|请|是否|哪|什么|多少|要不要|需不需要|确认|which|what|you|confirm|need)/iu.test(plain)
 }
 

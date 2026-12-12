@@ -75,13 +75,13 @@ export function gatesRoute(listView) {
       }
       let payload
       try {
-        payload = listView(sessionId)
+        payload = listView(decodeURIComponent(sessionId))
       } catch {
         payload = undefined
       }
       return new Response(JSON.stringify(payload ?? { gates: [], reason: 'session is not a Team Lead session' }), {
         status: 200,
-        headers: { 'content-type': 'application/json; charset=utf-8' },
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
       })
     },
   }

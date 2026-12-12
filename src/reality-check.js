@@ -49,7 +49,7 @@ export function realityCheckText(issues) {
     ? `${issue.name} is not in the live roster`
     : `${issue.name} is ${issue.status}, not running`)
   return `Reality check from the host: your status says you are waiting on ${parts.join('; ')}. `
-    + 'Do not wait for it. Re-check the team, then either send it a new task or clear the wait and update update_lead_status before finishing this turn.'
+    + 'Do not wait for it or assume it is still working. Check for a report and reconcile project_tasks if available. Resume the same task or close it before assigning a replacement. Clear obsolete waits with update_lead_status.'
 }
 
 /** One wake-up message for an idle Lead whose assumption no longer holds. */

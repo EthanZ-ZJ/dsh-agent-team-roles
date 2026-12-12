@@ -290,6 +290,12 @@
               - mcp__agent-desktop__desktop_wait
             color: '#54b6d4'
         rules: []
+        # Generated from templates/software-dev/template.json. Checked in tests/preset.test.js.
+        gates:
+          - {"id":"review-before-commit","description":"dev 提交前需 CR 检视批准；dev 再改代码文件即作废（文档等无关文件不影响，小改动走 CR 增量快审）","deny":{"role":"dev","tool":["bash","pwsh"],"commandPattern":"\\bgit(\\.exe)?\\s+commit\\b"},"require":{"event":"review-approved","byRoles":["cr"],"freshFor":14400,"invalidateOn":{"role":"dev","tool":["write","edit"],"pathPattern":"\\.(js|mjs|cjs|ts|tsx|jsx|mts|cts|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|vue|svelte|css|scss|html|sql|sh|ps1|bat|proto|graphql|ya?ml|toml|json|xml|gradle|cmake)$"}}}
+          - {"id":"tests-green-before-commit","description":"dev 提交前需 TSE 有一轮通过的测试命令","deny":{"role":"dev","tool":["bash","pwsh"],"commandPattern":"\\bgit(\\.exe)?\\s+commit\\b"},"require":{"commandSuccess":{"role":"tse","tool":["pwsh","bash"],"pattern":"\\b(?:(?:pnpm|npm|npx)(?:\\.cmd)?\\s+(?:test\\b|run\\s+test\\b)|node\\s+--test\\b)"},"byRoles":["tse"],"freshFor":14400,"invalidateOn":{"role":"dev","tool":["write","edit"],"pathPattern":"\\.(js|mjs|cjs|ts|tsx|jsx|mts|cts|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|vue|svelte|css|scss|html|sql|sh|ps1|bat|proto|graphql|ya?ml|toml|json|xml|gradle|cmake)$"}}}
+          - {"id":"checks-green-before-push","description":"推送前必须有一次通过的契约一致性检查；dev 再改码即作废","deny":{"role":"dev","tool":["bash","pwsh"],"commandPattern":"\\bgit(\\.exe)?\\s+push\\b"},"require":{"commandSuccess":{"role":"tse","tool":["pwsh","bash"],"pattern":"\\b(check:contract|check-?contract)\\b"},"freshFor":14400,"invalidateOn":{"role":"dev","tool":["write","edit"],"pathPattern":"\\.(js|mjs|cjs|ts|tsx|jsx|mts|cts|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|vue|svelte|css|scss|html|sql|sh|ps1|bat|proto|graphql|ya?ml|toml|json|xml|gradle|cmake)$"}}}
+          - {"id":"design-approved-before-release","description":"发布前需 PM 的 design-approved 视觉评审；纯后端发布可在会话内临时停用该门禁","deny":{"role":"cicd","tool":["bash","pwsh"],"commandPattern":"\\bgit(\\.exe)?\\s+push\\b|\\bnpm\\s+publish\\b|\\bdeploy\\b"},"require":{"event":"design-approved","byRoles":["pm"],"freshFor":28800}}
         leadPlaybook: >-
           分工与流程：
           - 需求与体验取舍 → PM；跨模块改动、接口契约、架构决策 → 先交 SE 出契约并评审，Lead 拍板。

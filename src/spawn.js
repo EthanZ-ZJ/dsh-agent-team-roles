@@ -11,6 +11,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { teamApi } from './team-compat.js'
 import { stateDir } from './store.js'
+import { productOf } from './product.js'
+import { ProjectBoard } from './project-board.js'
 import {
   DESCRIPTION_LIMIT,
   ROLE_ID,
@@ -123,7 +125,7 @@ function requireRole(roles, id) {
 }
 
 /** Find a healthy existing member of one role and executor in caller's Team. */
-function existingRoleMember({ ctx, snapshots, roles, caller, roleId, executor }) {
+function existingRoleMember({ ctx, snapshots, roles, caller, roleId, executor, project }) {
   const members = teamApi(ctx).listMembers(caller)
     .filter((member) => member.role === 'teammate' && member.status !== 'failed')
     .map((member) => {
@@ -138,7 +140,8 @@ function existingRoleMember({ ctx, snapshots, roles, caller, roleId, executor })
         executor: snapshot?.executor ?? 'native',
       }
     })
-    .filter((candidate) => candidate.roleId === roleId && candidate.executor === executor)
+    .filter((candidate) => candidate.roleId === roleId && candidate.executor === executor
+      && candidate.snapshot?.project === project)
   if (members.length === 0) return undefined
   return members.sort((left, right) => {
     const leftExact = left.member.name === roleId ? 0 : 1
@@ -184,6 +187,10 @@ async function spawnRoleMemberUnlocked({
   roles,
   caller,
   roleId,
+  project,
+  taskId,
+  feature,
+  dependsOn,
   prompt,
   images,
   name,
@@ -198,6 +205,19 @@ async function spawnRoleMemberUnlocked({
   const invalid = validateRole(role)
   if (invalid !== undefined) throw new Error(invalid)
   const executor = backend === 'codex' ? 'codex' : 'native'
+  const product = productOf(caller)
+  if (product && executor === 'codex') throw new Error('Product mode requires native members with scoped guards.')
+  if (product && ['dev', 'cr', 'tse'].includes(role.id) && !project) throw new Error('Choose a project from the product manifest.')
+  if (project !== undefined && !product?.projects.has(project)) throw new Error('Unknown project. Check .dsh/product.json')
+  if (!project && (taskId || feature || dependsOn)) throw new Error('Task metadata requires a project')
+  const board = project && new ProjectBoard(caller.id, product)
+  const assign = member => {
+    if (!board || prompt.includes('[[TEAM_HANDSHAKE]]')) return
+    board.assign({ id: taskId, feature, project, role: role.id, member, goal: prompt, dependsOn })
+  }
+  const fail = member => {
+    if (board && taskId && board.current(member)?.id === taskId) board.transition(taskId, member, 'failed', 'Dispatch failed')
+  }
   traceSpawn('role-resolved', { roleFound: role?.id ?? null, executor, invalid: invalid ?? null })
   if (executor === 'codex' && context === 'fork') {
     throw codexError(CODEX_CODES.UNSUPPORTED_CONTEXT, '', 'backend:"codex" does not support context:"fork"')
@@ -207,7 +227,7 @@ async function spawnRoleMemberUnlocked({
   // The subagent runtime answers its roster asynchronously; refresh before the
   // reuse check so a member created in an earlier step is not spawned twice.
   traceSpawn('before-refresh', {})
-  await teamApi(ctx).refreshMembers(caller)
+  await teamApi(ctx).refreshMembers(caller, { strict: Boolean(product) })
   traceSpawn('after-refresh', {})
 
   const existing = existingRoleMember({
@@ -217,6 +237,7 @@ async function spawnRoleMemberUnlocked({
     caller,
     roleId: role.id,
     executor,
+    project,
   })
   traceSpawn('existing-check', { reused: existing !== undefined, target: existing?.member?.name ?? null })
   if (existing !== undefined) {
@@ -224,11 +245,17 @@ async function spawnRoleMemberUnlocked({
     const shared = await resolveSharedImages(caller, images)
     const taskText = withImageNote(prompt, shared)
     if (!handshake) {
-      await teamApi(ctx).sendMessage(caller, {
-        target: existing.member.name,
-        content: [{ type: 'text', text: taskText }],
-        signal: signal ?? new AbortController().signal,
-      })
+      assign(existing.member.name)
+      try {
+        await teamApi(ctx).sendMessage(caller, {
+          target: existing.member.name,
+          content: [{ type: 'text', text: taskText }],
+          signal: signal ?? new AbortController().signal,
+        })
+      } catch (error) {
+        fail(existing.member.name)
+        throw error
+      }
     }
     const reusedRole = existing.snapshot?.frozen ?? role
     return {
@@ -248,7 +275,7 @@ async function spawnRoleMemberUnlocked({
   }
 
   const used = new Set(teamApi(ctx).listMembers(caller).map((member) => member.name))
-  const requested = typeof name === 'string' && name.trim() !== ''
+  const requested = project ? role.id + '-' + project : typeof name === 'string' && name.trim() !== ''
     ? name.trim().toLowerCase()
     : role.id
   validateTarget(requested)
@@ -260,24 +287,31 @@ async function spawnRoleMemberUnlocked({
   ).slice(0, DESCRIPTION_LIMIT)
 
   const frozen = { ...role }
-  await snapshots.record({
-    rootSessionId: caller.id,
-    name: target,
-    roleId: role.id,
-    executor,
-    ...(executor === 'codex'
-      ? { codex: { cwd: codex.cwd, sandbox: codex.sandbox, transport: codex.codex.transport, binary: codex.binary } }
-      : {}),
-    frozen,
-  })
+  const handshake = prompt.includes('[[TEAM_HANDSHAKE]]')
+  const shared = handshake ? [] : await resolveSharedImages(caller, images)
+  assign(target)
+  try {
+    await snapshots.record({
+      rootSessionId: caller.id,
+      name: target,
+      roleId: role.id,
+      executor,
+      project,
+      ...(executor === 'codex'
+        ? { codex: { cwd: codex.cwd, sandbox: codex.sandbox, transport: codex.codex.transport, binary: codex.binary } }
+        : {}),
+      frozen,
+    })
+  } catch (error) {
+    fail(target)
+    throw error
+  }
 
   // Members must not inherit a minimal Leader-only composition. The compat
   // layer asks for the standard worker preset on fresh children; the role
   // policy still limits what that member may call. A handshake spawn
   // additionally uses caller delivery so its READY settlement is not injected
   // into the Lead.
-  const handshake = prompt.includes('[[TEAM_HANDSHAKE]]')
-  const shared = handshake ? [] : await resolveSharedImages(caller, images)
   const spawnPrompt = withImageNote(prompt, shared)
 
   traceSpawn('before-spawnTeammate', { target, kind })
@@ -292,6 +326,7 @@ async function spawnRoleMemberUnlocked({
       signal,
     })
   } catch (error) {
+    fail(target)
     await snapshots.remove(caller.id, target).catch(() => undefined)
     throw error
   }
@@ -307,7 +342,7 @@ async function spawnRoleMemberUnlocked({
     sandbox: codex?.sandbox ?? '',
     threadId: '',
     reused: false,
-    taskSent: false,
+    taskSent: Boolean(project && !handshake),
     images: shared,
   }
 }
@@ -326,16 +361,14 @@ const spawnGates = new Map()
  * @returns the created or reused member's model-facing summary.
  */
 export async function spawnRoleMember(options) {
-  const key = `${options?.caller?.id ?? 'unknown'}:${options?.roleId ?? 'unknown'}`
+  const key = JSON.stringify([options.caller.id, options.roleId, options.project])
   const prior = spawnGates.get(key)
-  if (prior !== undefined) {
-    // A failed predecessor must not block the next attempt.
-    await prior.catch(() => undefined)
-  }
   let release
   const gate = new Promise((resolve) => { release = resolve })
   spawnGates.set(key, gate)
   try {
+    // Enqueue before awaiting: two waiters must not both enter on release.
+    if (prior) await prior
     return await spawnRoleMemberUnlocked(options)
   } finally {
     if (spawnGates.get(key) === gate) spawnGates.delete(key)

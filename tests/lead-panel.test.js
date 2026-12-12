@@ -75,7 +75,7 @@ function textOf(node) {
   return (node.children ?? []).map(textOf).join('')
 }
 
-async function mount() {
+async function mount({ fetchRoster } = {}) {
   const view = renderer()
   const tabTypes = []
   const bodies = []
@@ -107,8 +107,10 @@ async function mount() {
     },
     sidebarRight: { openTab: kind => openTabs.push(kind), mounted: { getSnapshot: () => 'root' } },
   }
+  let poll
   const window = {
-    setInterval: () => 0, setTimeout: () => 0, clearInterval() {}, clearTimeout() {},
+    setInterval: (run, ms) => { if (ms === 3000) poll = run; return 0 },
+    setTimeout: () => 0, clearInterval() {}, clearTimeout() {},
     innerHeight: 800, innerWidth: 1200, addEventListener() {}, removeEventListener() {},
     __ModuleLoader__: {
       load({ factory }) { plugin = factory(name => name === 'react' ? view.React : { createPortal: node => node }) },
@@ -119,7 +121,8 @@ async function mount() {
   const answerRequests = []
   const fetchStub = async (url, options) => {
     if (typeof url === 'string' && url.startsWith('/agent-team-roles/roster')) {
-      return { ok: true, json: async () => ({ members: roster.members }) }
+      if (fetchRoster) return fetchRoster(url)
+      return { ok: true, json: async () => ({ ...roster }) }
     }
     if (url === '/agent-team-roles/answer-panel-question') {
       answerRequests.push(JSON.parse(options.body))
@@ -129,7 +132,7 @@ async function mount() {
   }
   vm.runInNewContext(bundle, { window, document: doc, fetch: fetchStub })
   plugin.apply(ctx)
-  return { view, plugin, tabTypes, bodies, openTabs, composers, ctx, roster, answerRequests, english: () => english }
+  return { view, plugin, tabTypes, bodies, openTabs, composers, ctx, roster, poll: () => poll(), answerRequests, english: () => english }
 }
 
 const statusView = {
@@ -212,6 +215,9 @@ test('the panel shows the current goal and progress', async () => {
   assert.ok(style, 'panel ships its own style block')
   assert.match(textOf(style), /overflow-y:auto/)
   assert.match(textOf(style), /height:100%/)
+  assert.doesNotMatch(textOf(style), /\\n\s*\.atr-tm-/, 'member rules must be separated by actual newlines')
+  assert.match(textOf(style), /\n\.atr-tm-list\s*\{\s*display:grid/)
+  assert.match(textOf(style), /@container lead-pane/)
 })
 
 test('a decision keeps its tradeoff and sends the reviewed batch through the native carrier', async () => {
@@ -375,6 +381,17 @@ test('the panel marks a status that a finished turn never refreshed', async () =
   assert.match(text, /turn 3 content/)
   const stale = panel.view.nodes.find(node => node.type === 'p' && node.props.className === 'atr-lp__hint atr-lp__hint--stale')
   assert.ok(stale, 'stale note is rendered')
+})
+
+test('project tasks show acknowledgement separately from roster activity', async () => {
+  const panel = await mount()
+  panel.roster.product = 'shop'
+  panel.roster.members = [{ name: 'dev-web', status: 'idle' }]
+  panel.roster.tasks = [{ id: 'F1-web', feature: 'F1', member: 'dev-web', project: 'web', state: 'assigned', summary: '' }]
+  await panel.view.settle(panel.bodies[0].component, bodyProps())
+  const text = panel.view.nodes.map(textOf).join(' ')
+  assert.match(text, /Project tasks/)
+  assert.match(text, /F1 · dev-web · Awaiting acknowledgement/)
 })
 
 test('the panel cross-checks assumed teammates against the live roster', async () => {
@@ -556,6 +573,7 @@ test('the team section can switch between the list and the reporting graph', asy
 
   const graphButton = panel.view.nodes.find((node) => node.type === 'button' && /graph/i.test(textOf(node)))
   assert.ok(graphButton, 'the graph switch exists')
+  assert.equal(graphButton.props['aria-pressed'], 'false')
   await graphButton.props.onClick({})
   await panel.view.settle(Body, props)
 
@@ -566,6 +584,58 @@ test('the team section can switch between the list and the reporting graph', asy
   assert.ok(circles.length >= 2, 'one node per role')
   const lines = panel.view.nodes.filter((node) => node.type === 'line')
   assert.ok(lines.length >= 2, 'one edge per role')
+  assert.equal(panel.view.nodes.find(node => node.type === 'button' && /graph/i.test(textOf(node))).props['aria-pressed'], 'true')
+  const findTse = () => panel.view.nodes.find(node => node.type === 'button' && /TSE/.test(textOf(node)))
+  assert.equal(findTse().props['aria-expanded'], 'false')
+  findTse().props.onClick()
+  await panel.view.settle(Body, props)
+  assert.match(textOf(panel.view.nodes[0]), /no report yet/)
+  panel.view.nodes.find(node => node.type === 'button' && /list/i.test(textOf(node))).props.onClick()
+  await panel.view.settle(Body, props)
+  assert.equal(findTse().props['aria-expanded'], 'true')
+})
+
+test('live activity overrides old progress and failures stay distinct from idle', async () => {
+  const panel = await mount()
+  panel.roster.members = [{ name: 'dev-web', status: 'idle' }, { name: 'tse', status: 'failed' }]
+  const props = bodyProps()
+  const projection = props.useProjection
+  props.useProjection = (key, select) => key === 'agentTeamRoster'
+    ? select({ reports: [{ roleId: 'dev-web', status: 'in_progress' }] })
+    : projection(key, select)
+  await panel.view.settle(panel.bodies[0].component, props)
+  const rows = panel.view.nodes.filter(node => node.props?.className === 'atr-tm-item')
+  assert.deepEqual(rows.map(row => row.props['data-state']), ['idle', 'failed'])
+  assert.match(textOf(rows[0]), /dev-web/)
+  assert.match(textOf(rows[1]), /Failed/)
+})
+
+test('a failed refresh preserves member details without leaking live status across sessions', async () => {
+  let ok = true
+  const panel = await mount({ fetchRoster: async () => ({
+    ok, json: async () => ({ members: [{ name: 'dev-web', status: 'running' }] }),
+  }) })
+  const props = bodyProps()
+  const render = () => panel.view.settle(panel.bodies[0].component, props)
+  const row = () => panel.view.nodes.find(node => node.props?.className === 'atr-tm-row')
+  await render()
+  assert.match(textOf(row()), /running/)
+  row().props.onClick()
+  ok = false
+  await panel.poll()
+  await render()
+  assert.match(textOf(row()), /status unknown/)
+  assert.match(textOf(panel.view.nodes[0]), /Retrying/)
+  assert.equal(row().props['aria-expanded'], 'true')
+  ok = true
+  await panel.poll()
+  await render()
+  assert.match(textOf(row()), /running/)
+  assert.doesNotMatch(textOf(panel.view.nodes[0]), /Retrying/)
+  props.sessionId = 'other'
+  ok = false
+  await render()
+  assert.equal(row(), undefined)
 })
 
 

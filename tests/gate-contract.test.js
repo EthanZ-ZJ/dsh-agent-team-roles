@@ -63,8 +63,8 @@ test('zh and en dictionaries are paired key-for-key', () => {
   assert.deepEqual(zhKeys, enKeys, 'every locale key must exist in both dictionaries')
 })
 test('a settings save shows one notice and is not reported as an external change', () => {
-  const settingsPart = clientSrc.slice(0, clientSrc.indexOf('function PullPage'))
-  const banners = settingsPart.match(/key: 'notice', style: banner\('state-success'\)/g) ?? []
+  const settingsPart = clientSrc.slice(clientSrc.indexOf('function createSection'), clientSrc.indexOf('function EnginePanel'))
+  const banners = settingsPart.match(/key: 'notice', role: 'status'/g) ?? []
   assert.equal(banners.length, 1, 'the settings success banner must render once')
   assert.match(clientSrc, /const lastWriteAt = React\.useRef\(0\)/)
   assert.match(clientSrc, /const selfWrite = Date\.now\(\) - lastWriteAt\.current < 2000/)

@@ -371,6 +371,70 @@ test('a team-lead Lead gets the full Team Lead surface, including memory', async
   assert.deepEqual(CONFIG.rules.map((rule) => rule.id), ['rule-lead-1'], 'the stored rules stay untouched')
 })
 
+test('manifest activates scoped product tasks on the Team preset and detaches after switching', async () => {
+  const harness = createHarness()
+  const routes = new Map()
+  harness.ctx.inject = (services, install) => {
+    if (services.includes('webServer')) install({
+      ...harness.ctx, llm: {}, webServer: { register: route => routes.set(route.path, route) },
+    })
+  }
+  const root = addLead(harness, { id: 'product-root', composedPreset: 'team-lead' })
+  const cwd = mkdtempSync(join(tmpdir(), 'product-root-'))
+  root.session.header.cwd = cwd
+  mkdirSync(join(cwd, '.dsh'))
+  mkdirSync(join(cwd, 'web'))
+  writeFileSync(join(cwd, 'api.md'), 'v1')
+  writeFileSync(join(cwd, '.dsh/product.json'), JSON.stringify({
+    product: 'shop', contracts: ['api.md'], projects: [{ id: 'web', path: 'web', checks: ['build'] }],
+  }))
+  apply(harness.ctx, { ...CONFIG, gates: [{
+    id: 'review', deny: { role: 'dev', tool: ['bash'] },
+    require: { event: 'review-approved', byRoles: ['cr'], freshFor: 60 },
+  }] })
+  await settle()
+  assert.ok(root.ctx.registered.includes('project_release'))
+  assert.ok(root.ctx.registered.includes('project_tasks'))
+  const command = root.ctx.commands.get('team-spawn')
+  harness.ctx.agentTeams.spawnTeammate = async (_, options) => {
+    const member = addTeammate(harness, root, { id: 'project-member', name: options.name, composedPreset: 'standard' })
+    member.session.header.cwd = cwd
+    await emit(harness, 'agent/created', { agent: member })
+    return { member: { name: options.name, status: 'running' } }
+  }
+  const response = await command.handler({ agent: root, rawInput: 'dev@web build a page' })
+  assert.match(response.text, /dev-web/)
+  const request = new Request('http://localhost/agent-team-roles/member-models?rootId=product-root')
+  const roster = await routes.get('/agent-team-roles/member-models').resource(request)
+  const { roots } = await roster.json()
+  assert.equal(roots.length, 1)
+  assert.deepEqual(roots[0].projects, [{ id: 'web', name: 'web', dependsOn: [] }])
+  assert.equal(roots[0].members.find(row => row.name === 'dev-web').project, 'web')
+  assert.ok(roots[0].roles.some(row => row.id === 'dev'))
+  assert.equal(roots[0].roles.some(row => row.id === 'lead'), false)
+  const toggle = root.ctx.commands.get('team-gates')
+  const gateRoute = routes.get('/agent-team-roles/gates')
+  const gateRequest = new Request('http://localhost/agent-team-roles/gates/product-root')
+  for (const action of ['disable', 'enable']) {
+    const result = await toggle.handler({ agent: root, rawInput: action + ' review' })
+    assert.equal(result.kind, 'success')
+  }
+  const gateView = await (await gateRoute.resource(gateRequest)).json()
+  assert.deepEqual(gateView.history.map(entry => entry.action), ['enable', 'disable'])
+  assert.equal(gateView.gates[0].state, 'on-session')
+  const member = harness.agents.at(-1)
+  await preStep(harness, member)
+  assert.ok(member.ctx.registered.includes('report_project_task'))
+  assert.equal(member.ctx.registered.includes('project_release'), false)
+  assert.ok(member.ctx.guards.some(guard => guard({ name: 'bash', arguments: {} })))
+  assert.match(member.ctx.sections.find(section => section.name === 'agent-team-roles:product').text(), /build a page/)
+  harness.composed.set(root.ctx, 'standard')
+  harness.notify('tools/change')
+  await settle()
+  assert.equal(root.ctx.registered.includes('project_release'), false)
+  assert.equal(member.ctx.registered.includes('report_project_task'), false)
+})
+
 test('a teammate of a non-Team root gets no role persona or member tools', async () => {
   const harness = createHarness()
   const root = addLead(harness, { id: 'root-plain', headerPreset: 'standard', composedPreset: 'standard' })

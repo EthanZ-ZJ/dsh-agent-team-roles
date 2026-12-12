@@ -137,6 +137,7 @@ function createTeamApi(ctx) {
     entry.pending = Promise.resolve()
       .then(() => service.listDescendants(rootSessionId))
       .then((list) => {
+        if (!Array.isArray(list)) throw new Error('Member catalog unavailable')
         const rows = []
         for (const item of Array.isArray(list) ? list : []) {
           if (item?.kind !== 'child') continue
@@ -147,15 +148,19 @@ function createTeamApi(ctx) {
             role: 'teammate',
             // The catalog reports residency, not a durable outcome: "running"
             // vs "inactive". The plugin only distinguishes failed members.
-            status: item.activity === 'running' ? 'running' : 'idle',
+            status: item.activity === 'running' ? 'running' : ['inactive', 'idle'].includes(item.activity) ? 'idle' : 'unknown',
             context: 'fresh',
           })
         }
         entry.rows = rows
+        entry.error = undefined
         entry.at = Date.now()
         return rows
       })
-      .catch(() => entry.rows)
+      .catch(error => {
+        entry.error = error
+        return entry.rows
+      })
       .finally(() => {
         entry.pending = undefined
         entry.at = Date.now()
@@ -174,12 +179,51 @@ function createTeamApi(ctx) {
   }
 
   /** Await a fresh roster; spawning uses this so reuse does not race the cache. */
-  async function refreshMembers(agent) {
+  async function refreshMembers(agent, { strict = false, timeout = 5000 } = {}) {
+    if (!strict) return fetchMembers(agent, false)
+    let timer
+    try {
+      return await Promise.race([fetchMembers(agent, true), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Member refresh timed out')), timeout)
+        timer.unref?.()
+      })])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  async function fetchMembers(agent, strict) {
     const old = oldTeams()
-    if (typeof old?.listMembers === 'function') return old.listMembers(agent)
+    if (typeof old?.listMembers === 'function') {
+      const rows = await old.listMembers(agent)
+      if (strict && !Array.isArray(rows)) throw new Error('Member catalog unavailable')
+      return rows
+    }
     const membership = tryMembership(agent)
+    if (strict && !membership?.root?.session?.id) throw new Error('Cannot verify team membership')
     if (membership === undefined) return []
-    return refresh(membership.root)
+    const rows = await refresh(membership.root)
+    if (strict && rosterOf(membership.root).error) throw rosterOf(membership.root).error
+    return rows
+  }
+
+  function verifiedMembers(agent) {
+    const old = oldTeams()
+    if (typeof old?.listMembers === 'function') {
+      try {
+        return old.listMembers(agent)
+      } catch {
+        return undefined
+      }
+    }
+    const membership = tryMembership(agent)
+    if (!membership) return undefined
+    const entry = rosterOf(membership.root)
+    if (entry.error || !entry.at || Date.now() - entry.at > ROSTER_TTL_MS) {
+      void refresh(membership.root)
+      return undefined
+    }
+    return entry.rows
   }
 
   /**
@@ -187,6 +231,9 @@ function createTeamApi(ctx) {
    * internally, so keep the composition overrides on that inner call and put the
    * service back afterwards.
    */
+  // The legacy runtime temporarily overrides a shared service. Serialize only
+  // the activation handshake so concurrent project launches restore it in order.
+  let legacyQueue = Promise.resolve()
   async function spawnLegacy(old, caller, options) {
     const service = subagents()
     const original = service?.startActivation
@@ -224,7 +271,12 @@ function createTeamApi(ctx) {
 
   async function spawnTeammate(caller, options = {}) {
     const old = oldTeams()
-    if (typeof old?.spawnTeammate === 'function') return await spawnLegacy(old, caller, options)
+    if (typeof old?.spawnTeammate === 'function') {
+      if (!subagents()?.startActivation) return old.spawnTeammate(caller, options)
+      const pending = legacyQueue.then(() => spawnLegacy(old, caller, options))
+      legacyQueue = pending.catch(() => undefined)
+      return pending
+    }
     const service = subagents()
     if (service === undefined || typeof service.startActivation !== 'function') {
       throw new Error('this deployment provides no subagent service; Agent Teams cannot spawn members')
@@ -279,5 +331,5 @@ function createTeamApi(ctx) {
     return service.sendMessage(caller, targetId, blocks, { signal: abort })
   }
 
-  return { tryMembership, listMembers, refreshMembers, spawnTeammate, sendMessage }
+  return { tryMembership, listMembers, refreshMembers, verifiedMembers, spawnTeammate, sendMessage }
 }

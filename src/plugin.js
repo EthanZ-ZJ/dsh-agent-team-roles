@@ -67,6 +67,8 @@ import { memberModelRoute } from './member-model-route.js'
 import { copyTemplateSkills, discoverTemplates, mergeTemplateGates, seedTemplates, templatesRoot, upsertRoles } from './templates.js'
 import { findCopySource, MemberSnapshots, RoleStore, RuleStore, stateDir } from './store.js'
 import { spawnRoleMember, traceSpawn } from './spawn.js'
+import { productOf, projectBucket } from './product.js'
+import { installProduct, boardView, projectWaits } from './product-runtime.js'
 import { createTools } from './tools.js'
 import { installRoleSkills } from './skills.js'
 
@@ -128,9 +130,20 @@ function leadMemberRows(ctx, agent) {
   }
 }
 
-/** Assumed teammates that the live roster says are no longer running. */
-function leadRealityIssues(ctx, agent) {
-  return memberIssues(leadStatusProgress(ctx, agent), leadMemberRows(ctx, agent))
+/** Volatile settings must be unwrapped before comparing with a boolean. */
+export function statusCheckEnabled(config) {
+  return readConfig(config, 'teamStatusCheck') === true
+}
+
+async function leadRealityIssues(ctx, agent) {
+  const progress = leadStatusProgress(ctx, agent)
+  try {
+    const waitingOnAgents = [...new Set([...(progress?.waitingOnAgents ?? []), ...projectWaits(agent)])]
+    if (!waitingOnAgents.length) return []
+    return memberIssues({ waitingOnAgents }, await teamApi(ctx).refreshMembers(agent, { strict: true, timeout: 1500 }))
+  } catch {
+    return []
+  }
 }
 
 /** Policy for native members with a custom role allow-list, including old saved roles. */
@@ -295,7 +308,8 @@ export const Config = z.object({
     .description('Automatically switch a member to its role fallback route when its model request fails terminally (for example quota exhausted).'),
   memberToolMask: z.boolean().default(true).volatile()
     .description('Mask a member agent scope down to its role allow-list with tools.restrict, so members do not receive global tools their role does not grant. The per-call guard still applies either way.'),
-  teamStatusCheck: z.boolean().default(false).volatile()
+  chatQuestionNudge: z.boolean().default(false).volatile(),
+  teamStatusCheck: z.boolean().default(true).volatile()
     .description('Routine team-status checks: inject one reality check per Lead turn, run the stale-teammate watchdog, and surface member issues in the Lead status panel; the check runs only when this is explicitly true.'),
   // Deprecated persisted fields. Accepted for compatibility; never read or written by this plugin.
   gateParseRequest: z.object({
@@ -390,6 +404,7 @@ export function apply(ctx, config) {
   // The global Config list stays the policy default; this overlay is a per-Team
   // operational decision and dies with the process, like the gate ledger.
   const sessionGateOverrides = new Map()
+  const gateHistory = new WeakMap()
 
   /**
    * Call the dedicated routing model once and return its text.
@@ -527,16 +542,17 @@ export function apply(ctx, config) {
     if (snapshot?.executor === 'codex') return undefined
     const role = snapshot?.frozen ?? roleForTarget(roles, membership.name)
     if (role === undefined) return undefined
-    return { membership, roleId: role.id }
+    return { membership, roleId: role.id, project: snapshot?.project }
   }
 
   /** Role ids with a live member in the caller's team right now. */
-  const rosterRoles = (agent) => {
+  const rosterRoles = (agent, project) => {
     const catalog = mergeRoles(rolesReader.read())
     const live = new Set()
     for (const member of teamApi(ctx).listMembers(agent)) {
       if (member.role !== 'teammate') continue
       const snapshot = snapshots.get(agent.id, member.name)
+      if (project && snapshot?.project !== project) continue
       const roleId = snapshot !== undefined ? snapshot.roleId : roleForTarget(catalog, member.name)?.id
       if (roleId !== undefined) live.add(roleId)
     }
@@ -579,7 +595,7 @@ export function apply(ctx, config) {
       // Roster failure fails open like every other evaluator error.
       let liveRoles
       try {
-        liveRoles = rosterRoles(exec.agent)
+        liveRoles = rosterRoles(caller.membership.root, caller.project)
       } catch (error) {
         ctx.logger?.warn(`[agent-team-roles] gate roster check failed open: ${error.message}`)
         return next()
@@ -598,7 +614,7 @@ export function apply(ctx, config) {
         tool: exec.name,
         args: exec.arguments,
         ledger: gateLedger,
-        teamId,
+        teamId: projectBucket(teamId, caller.project),
       })
       return decision ?? next()
     } catch (error) {
@@ -619,7 +635,7 @@ export function apply(ctx, config) {
       if (gates.length === 0) return downstream
       const caller = gateCaller(exec.agent)
       if (caller === undefined) return downstream
-      const teamId = caller.membership.root.id
+      const teamId = projectBucket(caller.membership.root.id, caller.project)
       for (const gate of gates) {
         const invalidateOn = gate.require.invalidateOn
         if (invalidateOn !== undefined
@@ -632,7 +648,7 @@ export function apply(ctx, config) {
             const touched = pathFromArgs(exec.arguments)
             voids = touched !== undefined && new RegExp(invalidateOn.pathPattern).test(touched)
           }
-          if (voids) gateLedger.invalidate(teamId)
+          if (voids && result?.isError !== true) gateLedger.invalidate(teamId)
         }
         const commandSuccess = gate.require.commandSuccess
         if (commandSuccess === undefined
@@ -898,6 +914,7 @@ export function apply(ctx, config) {
     }))
 
     try {
+      installProduct({ ctx, membership, agent, snapshots, scoped: installerScope, register, presetMatches, teamToolNames })
       if (desired === 'lead') {
         installLead({ scoped: installerScope, register, tools, ctx, config, snapshots, roles: rolesReader, ruleStore, agent, playbook: leadPlaybook, gateSummary: gateSummaryFor, turnOf: () => leadTurns.get(agent.id) ?? 0, routeDecisions })
         if (withLeadStatus) {
@@ -918,7 +935,9 @@ export function apply(ctx, config) {
               let text = leadStatusPrompt
               const reminder = leadStatusReminder(progress)
               if (reminder !== '') text = `${text}\n\n**${reminder}**`
-              const reality = config.teamStatusCheck === true ? realityCheckText(memberIssues(progress, leadMemberRows(ctx, agent))) : ''
+              const verified = statusCheckEnabled(config) && progress?.waitingOnAgents?.length
+                ? teamApi(ctx).verifiedMembers(agent) : undefined
+              const reality = Array.isArray(verified) ? realityCheckText(memberIssues(progress, verified)) : ''
               if (reality !== '') text = `${text}\n\n**${reality}**`
               return text
             },
@@ -1179,7 +1198,13 @@ export function apply(ctx, config) {
         const wasReady = leadStatusReady
         leadStatusReady = false
         panelQuestionsReady = false
+        rosterReady = false
         await registration
+        try {
+          await rosterHandle?.dispose()
+        } catch {
+          // The registry may already be unwinding.
+        }
         try {
           await statusHandle?.dispose()
         } catch {
@@ -1220,6 +1245,7 @@ export function apply(ctx, config) {
   /** Ask a Lead that asked in chat to re-ask through the question tool. */
   function nudgeChatQuestion(agent) {
     try {
+      if (readConfig(config, 'chatQuestionNudge') !== true) return
       if (agent?.status !== 'idle') return
       if (!isTeamLeadPreset(agent, ctx) || desiredInstallMode(agent) !== 'lead') return
       let active = []
@@ -1230,10 +1256,10 @@ export function apply(ctx, config) {
       }
       if (Array.isArray(active) && active.length > 0) return
       const events = agent.session.snapshotEvents(0).slice(-400)
-      const text = lastAssistantText(events)
-      if (!asksUserInChat(text)) return
       const turn = newestCompletedTurn(events)
       if (turn === null) return
+      const text = lastAssistantText(events.filter(event => event.data?.turn === turn))
+      if (!asksUserInChat(text)) return
       const key = `${agent.id}:${turn}`
       if (nudgedTurns.has(key)) return
       nudgedTurns.add(key)
@@ -1264,13 +1290,14 @@ export function apply(ctx, config) {
     if (status === 'idle') nudgeChatQuestion(agent)
   }), 'agent-team-roles:chat-question-nudge')
 
-  const sweepRealityChecks = () => {
-    if (!ready || stopped || config.teamStatusCheck !== true) return
+  const sweepRealityChecks = async () => {
+    if (!ready || stopped || !statusCheckEnabled(config)) return
     for (const agent of ctx.agents.list()) {
       try {
         if (agent?.status !== 'idle') continue
         if (!isTeamLeadPreset(agent, ctx) || desiredInstallMode(agent) !== 'lead') continue
-        const issues = leadRealityIssues(ctx, agent)
+        const issues = await leadRealityIssues(ctx, agent)
+        if (stopped || agent.status !== 'idle' || !statusCheckEnabled(config)) continue
         if (issues.length === 0) continue
         const key = `${agent.id}:${issues.map((issue) => `${issue.name}=${issue.status}`).sort().join(',')}`
         if (!wakeLedger.take(key)) continue
@@ -1333,7 +1360,7 @@ export function apply(ctx, config) {
     const leadMode = desiredInstallMode(agent) === 'lead'
     if (!leadMode || !Array.isArray(messages)) return next()
     const handshake = isHandshakeOnly(messages)
-    const issues = handshake || config.teamStatusCheck !== true ? [] : leadRealityIssues(ctx, agent)
+    const issues = handshake || !statusCheckEnabled(config) ? [] : await leadRealityIssues(ctx, agent)
     const decision = await next()
     if (decision.kind !== 'enter') return decision
     if (handshake) return { ...decision, messages: [] }
@@ -1366,7 +1393,7 @@ export function apply(ctx, config) {
   const teamSpawnCommand = {
     name: 'team-spawn',
     description: 'Pull a configured role as a teammate without a model turn.',
-    input: { hint: '<role> [task]' },
+    input: { hint: '<role>[@project] [task]' },
     handler: async ({ agent, rawInput, signal }) => {
       const membership = teamApi(ctx).tryMembership(agent)
       if (membership?.role !== 'lead') {
@@ -1380,7 +1407,7 @@ export function apply(ctx, config) {
       }
       const input = rawInput.trim()
       const separator = input.indexOf(' ')
-      const roleId = separator < 0 ? input : input.slice(0, separator)
+      const [roleId, project] = (separator < 0 ? input : input.slice(0, separator)).split('@')
       const task = separator < 0 ? '' : input.slice(separator + 1).trim()
       if (roleId === '') {
         return { kind: 'error', text: 'usage: /team-spawn <role> [task]' }
@@ -1393,6 +1420,8 @@ export function apply(ctx, config) {
           roles: mergeRoles(readConfig(config, 'roles') ?? []),
           caller: agent,
           roleId,
+          project,
+          ...(project && task ? { taskId: randomUUID(), feature: 'manual' } : {}),
           prompt: task === '' ? DEFAULT_TEAM_TASK : task,
           signal,
         })
@@ -1482,7 +1511,7 @@ export function apply(ctx, config) {
   const teamGatesCommand = {
     name: 'team-gates',
     description: 'Inspect or toggle workflow gates (stateful conditional denial).',
-    input: { hint: 'list | status | enable <gate id> | disable <gate id>' },
+    input: { hint: 'list | status [project] | enable <gate id> | disable <gate id>' },
     handler: async ({ agent, rawInput }) => {
       const membership = teamApi(ctx).tryMembership(agent)
       if (membership?.role !== 'lead') {
@@ -1513,19 +1542,24 @@ export function apply(ctx, config) {
         return map
       }
       const stateOf = (gate) => gateState(globalDisabled, sessionGateOverrides.get(teamId), gate.id)
+      const [action, argument] = rawInput.trim().split(/\s+/, 2)
+      const project = action === 'status' ? argument : undefined
+      const bucket = projectBucket(teamId, project)
       let liveRoles
       try {
-        liveRoles = rosterRoles(agent)
+        liveRoles = rosterRoles(agent, project)
       } catch (error) {
         liveRoles = undefined
       }
       const applicable = (gate) => gateApplicable(gate, liveRoles)
-      const [action, argument] = rawInput.trim().split(/\s+/, 2)
       if (action === 'enable' || action === 'disable') {
         if (argument === undefined || !gates.some((gate) => gate.id === argument)) {
           return { kind: 'error', text: `unknown gate "${argument ?? ''}"` }
         }
-        sessionMap().set(argument, action === 'disable')
+        const overrides = sessionMap()
+        overrides.set(argument, action === 'disable')
+        const history = gateHistory.get(overrides) ?? []
+        gateHistory.set(overrides, [{ at: Date.now(), id: argument, action }, ...history.slice(0, 19)])
         return {
           kind: 'success',
           text: `Gate "${argument}" ${action === 'enable' ? 'enabled' : 'disabled'} for THIS session only (cleared on restart). Global defaults change in the plugin settings.`,
@@ -1572,8 +1606,8 @@ export function apply(ctx, config) {
         const byRoles = requirement.commandSuccess !== undefined
           ? [requirement.commandSuccess.role]
           : requirement.byRoles
-        const fresh = gateLedger.fresh(teamId, event, byRoles, requirement.freshFor)
-        const latest = gateLedger.latest(teamId, event, byRoles)
+        const fresh = gateLedger.fresh(bucket, event, byRoles, requirement.freshFor)
+        const latest = gateLedger.latest(bucket, event, byRoles)
         const state = fresh !== undefined
           ? `satisfied (${event} by ${fresh.role} at ${new Date(fresh.at).toISOString()})`
           : latest === undefined
@@ -1612,12 +1646,13 @@ export function apply(ctx, config) {
     } catch {
       liveRoles = new Set()
     }
-    return buildGateView({
+    const view = buildGateView({
       gates,
       globalDisabled: new Set(readConfig(config, 'gatesDisabled') ?? []),
       sessionMap: sessionGateOverrides.get(sessionId),
       liveRoles,
     })
+    return { ...view, history: gateHistory.get(sessionGateOverrides.get(sessionId)) ?? [] }
   }
 
   /** One-line gate state summary for the Lead prompt. */
@@ -1633,19 +1668,23 @@ export function apply(ctx, config) {
     return `Current workflow gates: ${parts.join('; ')}.`
   }
 
-  const listMemberRoots = () => {
+  const listMemberRoots = async (requestedRoot) => {
     const catalog = mergeRoles(rolesReader.read())
     const roots = []
     for (const [rootId, lead] of leadAgents) {
+      if (requestedRoot !== undefined && requestedRoot !== rootId) continue
       let roster = []
       try {
-        roster = teamApi(ctx).listMembers(lead)
+        const api = teamApi(ctx)
+        const rows = requestedRoot === undefined ? api.listMembers(lead) : await api.refreshMembers(lead, { strict: true })
+        roster = rows
           .filter((member) => member.role === 'teammate')
           .map((member) => ({ name: member.name, status: member.status }))
-      } catch {
+      } catch (error) {
+        if (requestedRoot !== undefined) throw error
         roster = []
       }
-      roots.push(buildRootView({
+      const view = buildRootView({
         rootId,
         leadSelection: lead.model?.current?.(),
         roster,
@@ -1659,7 +1698,24 @@ export function apply(ctx, config) {
         },
         liveOf: (name) => memberAgents.get(`${rootId}:${name}`)?.model?.current?.(),
         overrideOf: (name) => memberRouteOverrides.get(`${rootId}:${name}`),
-      }))
+      })
+      if (requestedRoot !== undefined) {
+        view.roles = catalog.filter(role => role.id !== LEAD_ROLE_ID).map(({ id, name }) => ({ id, name }))
+        for (const member of view.members) {
+          const saved = snapshots.get(rootId, member.name)
+          member.project = saved?.project
+          member.executor = saved?.executor ?? 'native'
+        }
+        try {
+          const product = productOf(lead)
+          view.projects = product ? [...product.projects.values()].map(({ id, aliases, dependsOn }) => ({
+            id, name: aliases[0] || id, dependsOn,
+          })) : []
+        } catch {
+          view.projectError = true
+        }
+      }
+      roots.push(view)
     }
     return roots
   }
@@ -1846,7 +1902,7 @@ export function apply(ctx, config) {
         name: 'dsh-agent-team-roles',
         version: UI_DEMO_VERSION,
         pmTools: PM_DESIGN_TOOLS,
-        teamStatusCheck: config.teamStatusCheck === true,
+        teamStatusCheck: statusCheckEnabled(config),
       }), {
         status: 200,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -1932,9 +1988,11 @@ export function apply(ctx, config) {
         const cached = rosterCache.get(id)
         const collect = async () => {
           try {
-            await teamApi(ctx).refreshMembers(agent)
+            await teamApi(ctx).refreshMembers(agent, { strict: true })
           } catch {
-            // A stale roster still beats no roster; the panel marks unknown rows.
+            const unknown = (cached?.members ?? []).map(row => ({ ...row, status: 'unknown' }))
+            rosterCache.set(id, { members: unknown, at: Date.now() })
+            return unknown
           }
           const rows = leadMemberRows(ctx, agent).map((row) => ({
             name: typeof row?.name === 'string' ? row.name : '',
@@ -1951,10 +2009,10 @@ export function apply(ctx, config) {
               if (current !== undefined) current.pending = undefined
             })
           }
-          return json(200, { members: cached.members })
+          return json(200, { members: cached.members, ...boardView(agent) })
         }
         const members = await collect()
-        return json(200, { members })
+        return json(200, { members, ...boardView(agent) })
       },
     }), 'agent-team-roles:roster-route')
     // Late answers for compatibility questions: the native service only accepts
@@ -2482,6 +2540,7 @@ function installMember({ agent, membership, scoped, register, tools, snapshots, 
     if (!teamPresetActive(membership.root, ctx)) return undefined
     const liveRole = liveRoleOf()
     if (liveRole.toolMode !== 'custom') return undefined
+    if (snapshot?.project && ['report_project_task', 'run_project_check'].includes(exec.name)) return undefined
     if (nativeMemberAllowList(roleId, liveRole.tools).has(exec.name)) return undefined
     return `Tool "${exec.name}" is not allowed by role "${roleId}".`
   }))

@@ -343,6 +343,112 @@ async function openEngineTab(mounted) {
   return { tree, engine, panel }
 }
 
+test('settings select the built-in fallback, protect it, and skip redundant saves', async () => {
+  const harness = createReactHarness()
+  const mounted = await mountSection(harness, { describe: () => namespaceView(baseValue()) })
+  const roles = findComponent(mounted.tree, 'RolesPanel')
+  assert.equal(roles.props.selected.id, 'general')
+  const panel = await harness.render(roles.type, roles.props)
+  assert.equal(findButton(panel, 'deleteRole').props.disabled, true)
+  assert.equal(findButton(mounted.tree, 'save').props.disabled, true)
+  assert.equal(findButton(mounted.tree, 'roles').props['aria-pressed'], true)
+  assert.equal(findOne(panel, n => n.props?.className === 'atr-cfg-compact').props.value, 'general')
+  const css = textOf(findOne(mounted.tree, n => n.type === 'style'))
+  assert.match(css, /@container settings-pane/)
+  assert.match(css, /position:sticky/)
+})
+
+test('saving shows one success notice and a new edit clears it', async () => {
+  const harness = createReactHarness()
+  const mounted = await mountSection(harness, {
+    describe: () => namespaceView(baseValue()),
+    mutate: () => namespaceView(baseValue({ roles: [{ id: 'general', name: 'First edit' }] }), 4),
+  })
+  const render = () => harness.render(mounted.page)
+  findComponent(mounted.tree, 'RolesPanel').props.onEdit({ name: 'First edit' })
+  await findButton(await render(), 'save').props.onClick()
+  const saved = await render()
+  const notices = tree => findAll(tree, n => n.props?.role === 'status').map(textOf)
+  assert.deepEqual(notices(saved), ['saved'])
+  findComponent(saved, 'RolesPanel').props.onEdit({ name: 'Second edit' })
+  assert.deepEqual(notices(await render()), ['settingsDraft'])
+})
+
+test('settings mark a read-only host and still allow role browsing', async () => {
+  const harness = createReactHarness()
+  const mounted = await mountSection(harness, { describe: () => namespaceView(baseValue(), 3, false) })
+  assert.match(textOf(mounted.tree), /settingsReadOnly/)
+  assert.equal(findAll(mounted.tree, n => n.type === 'button' && textOf(n) === 'save').length, 0)
+  const roles = findComponent(mounted.tree, 'RolesPanel')
+  const panel = await harness.render(roles.type, roles.props)
+  assert.equal(findOne(panel, n => n.props?.className === 'atr-cfg-content').props.disabled, true)
+  assert.equal(findOne(panel, n => n.props?.className === 'atr-cfg-compact').props.disabled, false)
+})
+
+test('leaving after a failed reload keeps the current draft and retries once on discard', async () => {
+  let down = true
+  const harness = createReactHarness()
+  const mounted = await mountSection(harness, {
+    describe: () => down ? { ok: false, error: { message: 'offline' } } : namespaceView(baseValue()),
+  })
+  const render = () => harness.render(mounted.page)
+  assert.equal(findAll(mounted.tree, n => n.type?.name === 'RolesPanel').length, 0)
+  down = false
+  findButton(mounted.tree, 'settingsRetry').props.onClick()
+  findComponent(await render(), 'RolesPanel').props.onEdit({ name: 'Draft' })
+  findButton(await render(), 'refresh').props.onClick()
+  down = true
+  await findButton(await render(), 'discardAndLeave').props.onClick()
+  const failure = await render()
+  assert.equal(findComponent(failure, 'RolesPanel').props.selected.name, 'Draft')
+  assert.match(textOf(failure), /offline/)
+  down = false
+  const count = mounted.state.describeCalls
+  await findButton(failure, 'discardAndLeave').props.onClick()
+  assert.equal(findComponent(await render(), 'RolesPanel').props.selected.name, 'General')
+  assert.equal(mounted.state.describeCalls, count + 1)
+  assert.equal(mounted.state.mutateCalls.length, 0)
+})
+
+test('a rule being composed protects navigation until it is added or discarded', async () => {
+  const harness = createReactHarness()
+  const mounted = await mountSection(harness, { describe: () => namespaceView(baseValue()) })
+  const render = () => harness.render(mounted.page)
+  findButton(mounted.tree, 'rules').props.onClick()
+  const rules = findComponent(await render(), 'RulesPanel')
+  const panel = await harness.render(rules.type, rules.props)
+  findOne(panel, n => n.props?.placeholder === 'ruleText').props.onChange({ target: { value: 'draft' } })
+  findButton(await render(), 'engine').props.onClick()
+  const warning = await render()
+  assert.match(textOf(warning), /settingsRuleDraft/)
+  assert.equal(findAll(warning, n => n.type === 'button' && textOf(n) === 'saveAndLeave').length, 0)
+  findButton(warning, 'keepEditing').props.onClick()
+  const current = findComponent(await render(), 'RulesPanel')
+  findButton(await harness.render(current.type, current.props), 'addRule').props.onClick()
+  const added = await render()
+  assert.equal(findButton(added, 'save').props.disabled, false)
+  assert.equal(findComponent(added, 'RulesPanel').props.rules[0].text, 'draft')
+})
+
+test('changing roles preserves edits and role deletion requires confirmation', async () => {
+  const harness = createReactHarness()
+  const roles = [{ id: 'general', name: 'General' }, { id: 'dev', name: 'Developer' }]
+  const mounted = await mountSection(harness, { describe: () => namespaceView(baseValue({ roles })) })
+  const render = async () => findComponent(await harness.render(mounted.page), 'RolesPanel')
+  const current = await render()
+  current.props.onEdit({ description: 'keep this' })
+  current.props.onSelect('general')
+  const changed = await render()
+  assert.equal(changed.props.roles[1].description, 'keep this')
+  changed.props.onSelect('dev')
+  const dev = await render()
+  findButton(await harness.render(dev.type, dev.props), 'deleteRole').props.onClick()
+  assert.equal((await render()).props.roles.length, 2)
+  findButton(await harness.render(dev.type, dev.props), 'settingsDelete').props.onClick()
+  assert.equal((await render()).props.selected.id, 'general')
+  assert.equal(mounted.state.mutateCalls.length, 0)
+})
+
 test('the rules tab lists the lead bucket last so a new rule still targets a role', async () => {
   const harness = createReactHarness()
   const mounted = await mountSection(harness, {
@@ -425,6 +531,7 @@ test('manually adding and editing a gate stays local until engine save', async (
   const list = await renderGates()
   assert.deepEqual(findAll(list, (element) => element.type === 'button').map(textOf), ['gateAdd'])
   findButton(list, 'gateAdd').props.onClick()
+  assert.match(textOf(await harness.render(mounted.page)), /settingsGateDraft/)
   await setField('id', VALID_GATE_2.id)
   await setField('denyRole', VALID_GATE_2.deny.role)
   await setField('denyTools', VALID_GATE_2.deny.tool.join(', '))
@@ -432,6 +539,7 @@ test('manually adding and editing a gate stays local until engine save', async (
   await setField('byRoles', VALID_GATE_2.require.byRoles.join(', '))
   findButton(await renderForm(), 'gateFormSave').props.onClick()
 
+  assert.doesNotMatch(textOf(await harness.render(mounted.page)), /settingsGateDraft/)
   const card = findOne(await renderGates(), (element) => element.props?.gate?.id === VALID_GATE_2.id)
   const cardTree = await harness.render(card.type, card.props)
   findButton(cardTree, 'gateEdit').props.onClick()
@@ -443,7 +551,7 @@ test('manually adding and editing a gate stays local until engine save', async (
   await findButton(await mounted.harness.render(mounted.page), 'save').props.onClick()
   assert.equal(mounted.state.mutateCalls.length, 1)
   const ops = mounted.state.mutateCalls[0][1]
-  assert.deepEqual(ops.map((op) => op.path[0]), ['leadPlaybook', 'leadWorkflowMode', 'leadSelfWorkBudget', 'leadPreDispatchBudget', 'routerMode', 'routerProvider', 'routerModel', 'routerReasoningEffort', 'routerTimeoutMs', 'routerMaxTokens', 'routerRequireDecision', 'leadToolMode', 'leadToolDeny', 'activeTemplate', 'freshProvider', 'forkProvider', 'gates', 'gatesDisabled'])
+  assert.deepEqual(ops.map((op) => op.path[0]), ['leadPlaybook', 'leadWorkflowMode', 'leadSelfWorkBudget', 'teamStatusCheck', 'chatQuestionNudge', 'leadPreDispatchBudget', 'routerMode', 'routerProvider', 'routerModel', 'routerReasoningEffort', 'routerTimeoutMs', 'routerMaxTokens', 'routerRequireDecision', 'leadToolMode', 'leadToolDeny', 'activeTemplate', 'freshProvider', 'forkProvider', 'gates', 'gatesDisabled'])
   const modeOp = ops.find((op) => op.path[0] === 'leadToolMode')
   assert.equal(modeOp.value, 'hide', 'the Lead tool policy defaults to hiding implementation tools')
   const denyOp = ops.find((op) => op.path[0] === 'leadToolDeny')
@@ -1527,6 +1635,7 @@ test('template CRUD never writes or discards an unsaved role draft', async (t) =
 
   // Build a template from scratch (no source role), then fail its first write.
   findButton(view.panelTree, 'modelChainTemplateNew').props.onClick()
+  assert.match(textOf(await harness.render(mounted.page)), /settingsTemplateDraft/)
   view = await renderTemplatesPanel(mounted)
   templateNameInput(view.panelTree).props.onChange({ target: { value: 'bundled' } })
   view = await renderTemplatesPanel(mounted)

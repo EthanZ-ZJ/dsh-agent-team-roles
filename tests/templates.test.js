@@ -34,7 +34,7 @@ test('bundled software team requires local verification before release coordinat
   assert.match(tse.persona, /生产发布、部署及回退由 CI\/CD 负责/)
   const cicd = template.roles.find(role => role.id === 'cicd')
   assert.equal(cicd.toolMode, 'custom')
-  const patch = await fs.readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  const patch = (await fs.readFile(new URL('../cordis.patch.yml', import.meta.url), 'utf8')).replaceAll('\r\n', '\n')
   const tseDefaults = patch.split('          - id: tse\n')[1].split('            denyCommands:')[0]
   assert.equal(tse.toolMode, 'custom')
   assert.deepEqual(tse.tools, [...tseDefaults.matchAll(/^              - (.+)$/gm)].map(match => match[1]))

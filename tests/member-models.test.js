@@ -157,3 +157,15 @@ test('memberModelsRoute serves JSON and rejects non-GET', async () => {
   const fallback = await broken.resource(new Request('http://localhost/agent-team-roles/member-models'))
   assert.deepEqual(await fallback.json(), { roots: [] })
 })
+
+test('scoped model requests isolate sessions and distinguish unavailable rosters', async () => {
+  const request = new Request('http://localhost/agent-team-roles/member-models?rootId=one%2Ftwo')
+  const route = memberModelsRoute(async id => {
+    assert.equal(id, 'one/two')
+    return [{ rootId: id, projects: [{ id: 'web' }] }, { rootId: 'other' }]
+  })
+  const response = await route.resource(request)
+  assert.deepEqual((await response.json()).roots, [{ rootId: 'one/two', projects: [{ id: 'web' }] }])
+  const broken = memberModelsRoute(async () => { throw new Error('not ready') })
+  assert.equal((await broken.resource(request)).status, 503)
+})

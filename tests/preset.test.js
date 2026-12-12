@@ -44,6 +44,9 @@ test('the seeded leadPlaybook and software-dev template carry the domain flow', 
   )
   assert.match(template.leadPlaybook, /CR（静态检视）与 TSE（动态测试）并行派发/)
   assert.match(template.leadPlaybook, /派回 DEV 修复 → 修复后重新走 CR\+TSE/)
+  const defaults = patch.split(/\r?\n/).filter(line => line.startsWith('          - {"id":'))
+    .map(line => JSON.parse(line.slice(12)))
+  assert.deepEqual(defaults, template.gates, 'the installed gate defaults must match the template')
   const roles = Object.fromEntries(template.roles.map((role) => [role.id, role]))
   const pushDeny = '\\bgit(\\.exe)?\\s+push\\b'
   // DEV may push: a workflow gate (checks-green-before-push) gates it instead of

@@ -11,6 +11,7 @@ import { LEAD_ROLE_ID, findRole, mergeRoles, roleFallbacks, roleForTarget } from
 import { modelSelection } from './member-models.js'
 import { ruleView } from './rules.js'
 import { spawnRoleMember } from './spawn.js'
+import { productOf, projectPlan, projectBucket } from './product.js'
 import { teamApi } from './team-compat.js'
 import {
   CODEX_CODES,
@@ -129,7 +130,7 @@ function valueSchema(spec) {
  * Define one tool without importing the Host's tool package, so a locally
  * linked bundle resolves no Host package at load time.
  */
-function defineTool(options) {
+export function defineTool(options) {
   return {
     name: options.name,
     description: options.description,
@@ -143,7 +144,7 @@ function defineTool(options) {
 }
 
 /** Compact JSON output accepted by the tool registry. */
-function jsonOutput(schema) {
+export function jsonOutput(schema) {
   return {
     schema,
     render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
@@ -429,6 +430,7 @@ export function createTools({ ctx, config, snapshots, rules, roles, ledger, code
     description:
       'Lead-only routing decision. Call this BEFORE dispatching a task: the configured routing model (or the keyword rules fallback) picks exactly one role from the role catalog. Dispatch with the returned roleId and do not choose a role yourself. needsSplit lists additional parts when a task genuinely needs several roles. The routing guard rejects spawn_team_member until a route_task succeeds in the current turn.',
     parameters: {
+      projects: { type: 'array', items: { type: 'string' }, description: 'Project ids in scope. Omit for alias matching.' },
       task: {
         type: 'string',
         required: true,
@@ -447,6 +449,8 @@ export function createTools({ ctx, config, snapshots, rules, roles, ledger, code
         confidence: { type: 'number', required: true },
         reason: { type: 'string', required: true },
         suggestedTaskPrompt: { type: 'string', required: true },
+        targets: { type: 'array', items: { type: 'string' } },
+        verify: { type: 'array', items: { type: 'string' } },
         needsSplit: {
           type: 'array',
           required: true,
@@ -487,8 +491,11 @@ export function createTools({ ctx, config, snapshots, rules, roles, ledger, code
         members,
         policy: router.policy(),
       })
+      const product = productOf(exec.agent)
+      if (args.projects && !product) throw new Error('No .dsh/product.json configured')
+      const plan = product && projectPlan(product, args.task, args.projects)
       if (typeof router.markDecision === 'function') router.markDecision(exec.agent)
-      return decision
+      return plan ? { ...decision, ...plan } : decision
     },
   })
 
@@ -498,6 +505,10 @@ export function createTools({ ctx, config, snapshots, rules, roles, ledger, code
     description:
       'Get a teammate for a configured role. If that role already has a healthy member in this Team, reuse it and send the prompt as a task; otherwise create one. Applies the role prompt, model route, tool policy, skills, and learned rules. Only the Team Lead may call this tool.',
     parameters: {
+      project: { type: 'string', description: 'One independent member per role and project id.' },
+      feature: { type: 'string', description: 'Shared feature id for project tasks in this change.' },
+      taskId: { type: 'string', description: 'Unique task id, e.g. F42-web-dev. Required with project.' },
+      dependsOn: { type: 'array', items: { type: 'string' }, description: 'Prerequisite task ids that must be done.' },
       role: {
         type: 'string',
         required: true,
@@ -550,6 +561,10 @@ export function createTools({ ctx, config, snapshots, rules, roles, ledger, code
         roles: catalog(),
         caller: exec.agent,
         roleId: args.role,
+        project: args.project,
+        feature: args.feature,
+        taskId: args.taskId,
+        dependsOn: args.dependsOn,
         prompt: args.prompt,
         images: args.images,
         name: args.name,
@@ -882,7 +897,8 @@ export function createTools({ ctx, config, snapshots, rules, roles, ledger, code
       if (membership === undefined) throw new Error('report_gate_event requires a Team member')
       const role = roleIdForAgent(ctx, snapshots, catalog(), exec.agent)
       if (role === undefined) throw new Error('this member has no managed role')
-      gateLedger.record(membership.root.id, args.event, role, undefined, args.note)
+      const project = snapshots.get(membership.root.id, membership.name)?.project
+      gateLedger.record(projectBucket(membership.root.id, project), args.event, role, undefined, args.note)
       return { recorded: true, event: args.event, role }
     },
   })

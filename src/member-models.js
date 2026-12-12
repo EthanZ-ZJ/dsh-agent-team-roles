@@ -168,15 +168,18 @@ export function memberModelsRoute(listRoots) {
           headers: { 'content-type': 'application/json; charset=utf-8', allow: 'GET, HEAD' },
         })
       }
+      const rootId = new URL(request.url).searchParams.get('rootId')
       let roots = []
       try {
-        roots = listRoots()
+        roots = await listRoots(rootId ?? undefined)
+        if (rootId !== null) roots = roots.filter(root => root.rootId === rootId)
       } catch {
+        if (rootId !== null) return Response.json({ error: 'Member roster unavailable' }, { status: 503 })
         roots = []
       }
       return new Response(JSON.stringify({ roots }), {
         status: 200,
-        headers: { 'content-type': 'application/json; charset=utf-8' },
+        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
       })
     },
   }

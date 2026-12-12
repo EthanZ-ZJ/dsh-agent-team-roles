@@ -119,7 +119,7 @@ export function commandSuccessEvent(gateId) {
 
 /** Resolve the key a gate demands: {event, byRoles, freshFor} or {commandSuccess}. */
 export function gateRequirement(gate) {
-  if (gate.require.commandSuccess !== undefined) return { commandSuccess: gate.require.commandSuccess }
+  if (gate.require.commandSuccess !== undefined) return { commandSuccess: gate.require.commandSuccess, freshFor: gate.require.freshFor }
   if (gate.require.event !== undefined) {
     return { event: gate.require.event, byRoles: gate.require.byRoles, freshFor: gate.require.freshFor }
   }

@@ -1,0 +1,40 @@
+{
+  "product": "my-saas",
+  "contracts": ["contracts/api.yaml", "docs/architecture.md"],
+  "invariants": [
+    "每次读写必须校验当前租户，跨租户访问须有拒绝用例。",
+    "同一笔退款重复提交只允许记账一次。",
+    "后端接口变更须验证仍在支持期的旧客户端。"
+  ],
+  "projects": [
+    {
+      "id": "backend",
+      "path": "backend",
+      "aliases": ["后端", "服务端", "API"],
+      "checks": ["build", "unit", "migration", "tenant-isolation"]
+    },
+    {
+      "id": "web",
+      "path": "saas-web",
+      "aliases": ["SaaS", "网站", "管理后台"],
+      "dependsOn": ["backend"],
+      "checks": ["build", "browser", "visual"]
+    },
+    {
+      "id": "mini",
+      "path": "mini-program",
+      "aliases": ["小程序"],
+      "dependsOn": ["backend"],
+      "checks": ["build", "preview", "device"],
+      "supportedVersions": ["2.6.0"]
+    },
+    {
+      "id": "app",
+      "path": "mobile-app",
+      "aliases": ["移动端", "Android", "iOS"],
+      "dependsOn": ["backend"],
+      "checks": ["build", "android", "ios"],
+      "supportedVersions": ["android-2.4.0", "ios-2.3.0"]
+    }
+  ]
+}

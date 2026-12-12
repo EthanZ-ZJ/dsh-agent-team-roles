@@ -11,7 +11,7 @@ const flatContent = '---\nname: quick-check\ndescription: Verify code quickly.\n
 
 test('skill detail supplies a verified file to reveal for both installed layouts', async (t) => {
   const originalHome = process.env.DSH_HOME
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-role-skills-'))
+  const home = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'dsh-role-skills-'))
   process.env.DSH_HOME = home
   t.after(async () => {
     if (originalHome === undefined) delete process.env.DSH_HOME
@@ -51,7 +51,7 @@ test('skill detail supplies a verified file to reveal for both installed layouts
 
 test('skill reveal resolves the installed path and refuses anything else', async (t) => {
   const originalHome = process.env.DSH_HOME
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-role-reveal-'))
+  const home = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'dsh-role-reveal-'))
   process.env.DSH_HOME = home
   t.after(async () => {
     if (originalHome === undefined) delete process.env.DSH_HOME

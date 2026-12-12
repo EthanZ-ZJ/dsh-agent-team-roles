@@ -2,6 +2,8 @@
 
 # dsh-agent-team-roles
 
+[Multi-project setup and delivery adapter (Chinese)](docs/multi-project.md) · [Example manifest](docs/product.example.json)
+
 A **generic team engine plus domain template packs** for the official Agent Teams runtime of DeepSeek Harness.
 
 This is a **companion plugin**: `@deepseek-ai/dsh-experimental-agent-team` keeps owning the roster, member messaging, the shared task board, and member lifecycle; this plugin adds what the official runtime does not have — reusable role definitions, role-based spawning, command-level command policy (`denyCommands`), and a layer of "learned rules" that members keep updating while they run.
@@ -18,7 +20,7 @@ This is a **companion plugin**: `@deepseek-ai/dsh-experimental-agent-team` keeps
 - **Removing the ephemeral exit**: the official `spawn_teammate` is blocked by a tool guard, and the Lead is explicitly told to use role-based `spawn_team_member`.
 - **Team Lead preset**: the plugin ships a `team-lead` Agent preset (a scheduling leader) and exposes an **Agent team roles** entry in the main navigation. Manual member pulling is available only in Team Lead preset sessions.
 - **PM UI demos**: the PM stays read-only apart from `write_ui_demo` and `list_ui_demos`, which write UTF-8 text files only, under `design/demos/` in the Team workspace (html/htm/css/js/mjs/svg/json, 2 MB per file), with an extension allow-list plus path-traversal and design-workbench reserved-name checks (design.json, tweaks.json, ...). The demo root is pinned to the Team workspace: it follows the Team root session's cwd (never the host process directory; with no resolvable workspace the PM gets no write surface at all), and writes resolve real paths first — a `design/demos` symlink pointing outside the real workspace refuses the write. The layout matches the sidebar design workbench exactly (one HTML per screen, tokens.css, icons.svg, mock.json), so the folder opens in the workbench as-is; screenshots and real-size checks stay with TSE/DEV. Even if the role configuration accidentally gains `write`/`edit`, a guard refuses those calls for `pm`.
-- **Team reality checks**: when the Lead records the teammates it is waiting on (`waitingOnAgents`), the plugin compares that against the live roster before every model step and injects a correction if a member stopped, finished, or disappeared. An idle Lead stuck on a stopped member is woken once per distinct mismatch instead of waiting forever. The panel shows each assumed member's live status and warns when the wait may be stale. The whole check respects the `teamStatusCheck` config (default off in this deployment; set it to `true` to enable): off disables the per-turn injection, the background watchdog, and the member-issue section of the Lead status; the Settings-page change applies live.
+- **Team checks** use a refreshed roster. Settings default to `teamStatusCheck` on and `chatQuestionNudge` off.
 - **Scheduled tasks**: the Team Lead can mount DSH's scheduled tasks (`schedule_create`, `schedule_edit`, `schedule_list`, `schedule_view`). Delegated members cannot manage schedules themselves (a DSH restriction), so they report the need to the Lead, which owns creating and editing tasks.
 - **Lead status panel**: a right-sidebar panel for Team Lead sessions shows the current objective, the latest round's progress and next step, every decision waiting for the user, and the external dependencies the team is waiting on (CI, vendors, other teams — read-only and not something the user must act on). Options keep their named upside and tradeoff, the user confirms the whole batch in the panel, and the Lead's status is refreshed each turn. It reads Harness's native timed questions, so chat and panel share one answer path.
 
@@ -41,6 +43,10 @@ dsh plugin --profile desktop add /absolute/path/to/dsh-agent-team-roles
 Or in the GUI: **Plugins → Add plugin**, enter this directory's absolute path, and install. The bundle patch registers an `agent-team-roles` row.
 
 After installation, open **Settings → Agent team roles**; a `general` role already exists.
+
+These settings are global. The sidebar supports search by name or ID for more than five roles. Narrow views use a selector. Switching roles preserves drafts. Save writes all role edits together. The built-in `general` role can be edited but cannot be deleted or renamed by ID.
+
+Expand the model chain template section to edit templates. Saving a template only updates the library. Finish the individual rule or gate form before saving the page. Refreshing, switching settings tabs or closing settings from the Team dialog prompts you to resolve pending edits.
 
 ## Lead status panel
 
@@ -91,14 +97,14 @@ The bundle patch ships these roles (all editable or removable):
 
 Review flow: once a diff exists, the Lead **dispatches CR (static review) and TSE (dynamic testing) in parallel**; they run independently without waiting for each other. Defects go back to DEV through the Lead, and the fix goes through CR + TSE again.
 
-## Viewing and pulling members from the composer
+## Managing a team from the composer
 
-Only Team Lead preset sessions show **Team (people icon)** in the composer tool row. Clicking it opens the **Members** page directly, and you can switch to the **Gates** page inside the same panel. The panel anchors beside the icon, does not cover the conversation, and does not block typing. It reads the current state when opened; click **Refresh** for the latest data — there is no background polling.
+Only Team Lead sessions show **Team** in the composer. Member views refresh every three seconds while open. **Refresh** is read-only. **More actions** opens the change log, plugin settings or a confirmation to apply settings to this team.
 
-1. The **Members** page shows the current roster and models; **Pull a member** opens role selection inside the same panel.
-2. An initial task is optional; leaving it empty only performs the handshake: the new member replies `READY` and that reply does not wake the Lead.
-3. Click **Pull** on the role. An existing healthy member is reused: the task is sent to it, and with an empty task no message is sent.
-4. After a successful pull the panel returns to **Members** with a refreshed roster, so there is no need to close or refresh manually. Pulling runs `/team-spawn <role> [task]` without a model turn; other preset sessions cannot run that command.
+1. Select a member to see their full model route, source and reasoning effort. A model change applies to that member in this session.
+2. With a [product manifest](docs/multi-project.md), filter members by project and check project dependencies. Choose a project when adding DEV, CR or TSE.
+3. Select **Add member**, check which member will be created or reused, and optionally enter a task. With an empty task, a new member performs a handshake and an existing one receives no message. The form runs `/team-spawn <role>[@project] [task]` and stays open for further additions.
+4. **Gates** shows scope, requirements and the last 20 changes in this session. Disabling a gate in the panel requires confirmation. Overrides and history reset on restart. Production approval and artifact checks remain independent in multi-project mode.
 
 The Lead's system prompt also contains a dynamic **Active team members** section: name, role, one-line function, and status for every pulled member, regenerated each step. The Lead therefore knows who exists and what they can do without being woken or calling `list_agents`, and is explicitly told to hand work to them rather than duplicate them.
 
@@ -151,7 +157,7 @@ $DSH_HOME/agent-team-roles/templates/<template id>/
 
 ### Built-in template
 
-On activation the plugin **seeds** the packaged `templates/software-dev/` into the state directory (missing directories only; user changes are never overwritten). Later updates to the built-in template (for example new gates) therefore do not reach an existing state directory; delete `<stateDir>/templates/<id>/` and reload the plugin to seed it again. `software-dev` is the software-development department template: PM, SE, DEV, TSE, CR, CI/CD roles + a parallel-review playbook + two pre-commit gates; DEV and TSE carry `denyCommands` blocking `git push`.
+Fresh installations include four workflow gates. Seeding preserves existing templates. Check local settings and gates when upgrading. Product delivery checks are independent of those gates.
 
 ### Applying a template
 
@@ -390,11 +396,11 @@ In Settings → Agent team roles, use the model chain template editor to create 
 
 A chain may inherit the session's primary model and still define its own fallbacks. Selecting a template previews those fallbacks in order. Creating, updating or deleting a template persists just the template library; applying one stages the selected roles until you click Save at the top of the page.
 
-Applying a template copies its values; it does not link the roles to the template. Editing or deleting the template later will not change those roles. To sync an existing Team, use **↻ (Apply settings)** in its panel. A member with a manual override must follow its role route again to pick up the new chain.
+Applying a template copies its values; it does not link the roles to the template. Editing or deleting the template later will not change those roles. To sync an existing Team, use **More actions → Apply settings → Confirm changes** in its panel. A member with a manual override must follow its role route again to pick up the new chain.
 
 ## Switching a member's model from the Team panel
 
-The Team panel's **Members** page lists each teammate with the model it is actually using. **Switch model** opens a picker for that member that offers only the routes the role configures — its primary and its fallbacks, with each route's reasoning effort shown alongside (there is no separate effort select). Opening the picker preselects the route the member is using, or the primary route when the current model is not among the role routes. **Apply** posts to `/agent-team-roles/member-model` with the Team root and member name.
+The Team panel's **Members** page lists each teammate with the model it is actually using. Open member details and select **Switch model** to open a picker for that member that offers only the routes the role configures — its primary and its fallbacks, with each route's reasoning effort shown alongside (there is no separate effort select). Opening the picker preselects the route the member is using, or the primary route when the current model is not among the role routes. **Apply** posts to `/agent-team-roles/member-model` with the Team root and member name.
 
 The switch is scoped to that Team (that session): a live member is re-selected in place without losing its conversation, and a dormant member keeps the selection as a pending override that applies on its next activation. The role definition is untouched, so other Teams and future members keep their configured route, and the row is labelled `manual` until the member returns to its role route or a fallback. Switching a Codex-backed member is refused: its model belongs to the external Codex CLI configuration.
 
@@ -404,7 +410,7 @@ Role configuration can be edited from the Settings page, the Lead tools, and the
 
 **Change log.** `$DSH_HOME/agent-team-roles/settings.log` is a JSONL file with one line per observed catalog change: timestamp, actor, and per-role field diffs (`provider`, `model`, `reasoningEffort`, `fallbacks`, `tools`, `toolMode`, `denyCommands`, `skills`, `persona`, …). Writers are attributed explicitly — `settings-ui` for a Settings save, `role-service:update|create|remove` for agent and plugin writes, `team-template apply: <id>`, and `apply settings`. Any change it cannot attribute (for example a hand-edited profile) is recorded as `settings`. The file keeps the newest 400 entries. The **Change log** tab of the Settings page lists the recent entries, and `GET /agent-team-roles/settings-log?limit=<n>` returns the same data as JSON, so an unexplained model-route change has a timestamp and an actor.
 
-**Live apply.** Role prompts, tool policy, and `denyCommands` are resolved from the live role on every step and every tool call, so those edits apply to existing members immediately. Model routes and private skills are refreshed by **↻ (Apply settings)** in the Team panel, which posts to `/agent-team-roles/apply-settings`: a **running** member is re-selected in place and gets its skills reinstalled, while an **idle** member has its saved snapshot rebased onto the current role, which is what its next activation reads. Members with an explicit route switch (manual or fallback) keep that route. The panel reports how many members were refreshed.
+**Live apply.** Role prompts, tool policy, and `denyCommands` are resolved from the live role on every step and every tool call, so those edits apply to existing members immediately. Model routes and private skills are refreshed by **More actions → Apply settings → Confirm changes** in the Team panel, which posts to `/agent-team-roles/apply-settings`: a **running** member is re-selected in place and gets its skills reinstalled, while an **idle** member has its saved snapshot rebased onto the current role, which is what its next activation reads. Members with an explicit route switch (manual or fallback) keep that route. The panel reports how many members were refreshed.
 
 ## Known limitations
 
