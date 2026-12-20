@@ -551,7 +551,8 @@ test('manually adding and editing a gate stays local until engine save', async (
   await findButton(await mounted.harness.render(mounted.page), 'save').props.onClick()
   assert.equal(mounted.state.mutateCalls.length, 1)
   const ops = mounted.state.mutateCalls[0][1]
-  assert.deepEqual(ops.map((op) => op.path[0]), ['leadPlaybook', 'leadWorkflowMode', 'leadSelfWorkBudget', 'teamStatusCheck', 'chatQuestionNudge', 'leadPreDispatchBudget', 'routerMode', 'routerProvider', 'routerModel', 'routerReasoningEffort', 'routerTimeoutMs', 'routerMaxTokens', 'routerRequireDecision', 'leadToolMode', 'leadToolDeny', 'activeTemplate', 'freshProvider', 'forkProvider', 'gates', 'gatesDisabled'])
+  assert.deepEqual(ops.map((op) => op.path[0]), ['leadPlaybook', 'leadWorkflowMode', 'leadSelfWorkBudget', 'teamStatusCheck', 'leadRecoveryHours', 'chatQuestionNudge', 'leadPreDispatchBudget', 'routerMode', 'routerProvider', 'routerModel', 'routerReasoningEffort', 'routerTimeoutMs', 'routerMaxTokens', 'routerRequireDecision', 'leadToolMode', 'leadToolDeny', 'activeTemplate', 'freshProvider', 'forkProvider', 'gates', 'gatesDisabled'])
+  assert.equal(ops.find(op => op.path[0] === 'leadRecoveryHours').value, 12)
   const modeOp = ops.find((op) => op.path[0] === 'leadToolMode')
   assert.equal(modeOp.value, 'hide', 'the Lead tool policy defaults to hiding implementation tools')
   const denyOp = ops.find((op) => op.path[0] === 'leadToolDeny')

@@ -641,3 +641,18 @@ test('a failed refresh preserves member details without leaking live status acro
 
 
 
+
+test('Lead recovery shows the wake count and schedule, then disappears on stop', async () => {
+  const panel = await mount()
+  const props = bodyProps()
+  panel.roster.recovery = { phase: 'waiting', attempts: 2, code: 'TRANSPORT', nextAt: 1797715339374 }
+  const render = async () => {
+    await panel.view.settle(panel.bodies[0].component, props)
+    return panel.view.nodes.map(textOf).join(' ')
+  }
+  assert.match(await render(), /TRANSPORT · Attempts: 2/)
+  assert.match(await render(), /Next attempt:/)
+  panel.roster.stopState = { all: true }
+  await panel.poll()
+  assert.doesNotMatch(await render(), /Next attempt:/)
+})

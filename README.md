@@ -12,6 +12,7 @@ This is a **companion plugin**: `@deepseek-ai/dsh-experimental-agent-team` keeps
 
 ## Features
 
+- **Lead network recovery**: Set `leadRecoveryHours` in Engine settings (12 hours by default, 0 disables, maximum 72). After a Team Lead turn ends with `TRANSPORT`, `TIMEOUT` or a transient `SERVER` failure, wait 1, 3, 5, 10, 15, then 30 minutes after each failure, repeating at 30 minutes within the original window. New turns consume quota; the watchdog does not replay commands or dispatches. Restart recovery requires a saved marker matching the failed turn. If delivery is uncertain, check progress before resuming manually. Lead status shows attempts and next retry. Stop all (`/team-stop all`) or archive to cancel. Provider `retryPolicy` is independent.
 - **Role presets managed in Settings**: each role has an id, responsibility, standing prompt, optional model route and reasoning effort, tool policy, and private skills.
 - **Role-based spawning**: the Lead calls `spawn_team_member({ role, prompt })` instead of the official ephemeral spawn tool. The role prompt, model route, tool policy, skills, and learned rules are installed into the member's Agent scope before its first request.
 - **Self-updating role prompts**: members or the Lead record long-term requirements through `remember_role_rule` / `record_role_feedback`. Durable rules are written to the plugin's volatile Config; the member's prompt section is re-read on every assembly, so the change takes effect on the **next step** and persists for later instances. `session` rules stay in memory only.

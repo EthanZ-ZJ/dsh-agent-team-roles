@@ -217,6 +217,18 @@ window.__ModuleLoader__.load({
       leadWaitingTitle: '团队在等',
       leadWaitingHint: '外部依赖，不需要你操作',
       teamStatusCheck: '自动核对等待中的成员',
+      leadRecoveryHours: 'Lead 断网恢复时限（小时）',
+      recoveryRange: '请输入 0 到 72 的整数。',
+      recoveryHint: '0–72 小时，0 仅关闭 Lead 自动恢复，不影响供应商重试。网络、超时或服务端错误重试耗尽后自动开启新一轮，重启后仍有效，会消耗模型额度。',
+      recoveryCount: 'Lead 网络恢复 · {code} · 已尝试 {count} 次',
+      recoveryWaiting: '下次尝试：{time}。停止全部会停止全队并取消恢复。',
+      recoveryPending: '已到重试时间，等待会话空闲且无其他待处理请求。',
+      recoveryUncertain: '无法确认恢复请求是否已送达，不再重复提交。请核对进度后手动继续。',
+      recoverySent: '已提交恢复请求，等待本轮结果。',
+      recoveryExpired: '恢复时限内不再重试。检查任务后可手动发送“继续”。',
+      stopAll: '停止全部', stopOne: '停止', stopping: '正在停止…', stopScope: '当前团队 · 含 Leader',
+      stopHint: '停止当前团队的 Leader 和所有成员，暂停自动唤醒', stopOneHint: '停止此成员并通知 Leader',
+      stopRequested: '已发送停止请求', stopFailed: '未能确认停止', stopPaused: '已暂停自动唤醒。给 Leader 发送新指令可继续。', stopHeld: '手动停止',
       chatQuestionNudge: '把聊天中的疑问句重新发成提问卡片',
       projectTasks: '项目任务',
       projectBoardError: '无法读取项目清单或任务记录',
@@ -598,6 +610,18 @@ window.__ModuleLoader__.load({
       leadWaitingTitle: 'Waiting on',
       leadWaitingHint: 'External, no action from you',
       teamStatusCheck: 'Verify waiting teammates automatically',
+      leadRecoveryHours: 'Lead network recovery window (hours)',
+      recoveryRange: 'Enter a whole number from 0 to 72.',
+      recoveryHint: '0–72 hours. 0 disables Lead recovery, not provider retries. After network, timeout or server retries run out, new turns use model quota, even after restart.',
+      recoveryCount: 'Lead network recovery · {code} · Attempts: {count}',
+      recoveryWaiting: 'Next attempt: {time}. Stop all stops the entire team and cancels recovery.',
+      recoveryPending: 'Retry due. Waiting for an idle session with no other requests queued.',
+      recoveryUncertain: 'Delivery uncertain. No automatic resend. Check progress before continuing manually.',
+      recoverySent: 'Recovery requested. Waiting for the turn result.',
+      recoveryExpired: 'No more retries in this window. Check progress and send “continue” to resume.',
+      stopAll: 'Stop all', stopOne: 'Stop', stopping: 'Stopping…', stopScope: 'Current team · including Lead',
+      stopHint: 'Stop the Lead and all teammates and pause automatic wake-ups', stopOneHint: 'Stop this member and notify the Lead',
+      stopRequested: 'Stop requested', stopFailed: 'Could not confirm stop', stopPaused: 'Automatic wake-ups paused. Send the Lead a new instruction to continue.', stopHeld: 'Manually stopped',
       chatQuestionNudge: 'Re-ask apparent chat questions through the panel',
       projectTasks: 'Project tasks',
       projectBoardError: 'Cannot read product manifest or tasks',
@@ -1520,6 +1544,7 @@ window.__ModuleLoader__.load({
           leadSelfWorkBudget: 3,
           leadPreDispatchBudget: 1,
           teamStatusCheck: true,
+          leadRecoveryHours: 12,
           chatQuestionNudge: false,
           routerMode: 'model',
           routerProvider: '',
@@ -1554,6 +1579,7 @@ window.__ModuleLoader__.load({
             leadWorkflowMode: ['dispatch-first', 'off'].includes(view.value?.leadWorkflowMode) ? view.value.leadWorkflowMode : 'dispatch-first',
             leadSelfWorkBudget: Number.isSafeInteger(view.value?.leadSelfWorkBudget) ? view.value.leadSelfWorkBudget : 3,
             teamStatusCheck: view.value?.teamStatusCheck !== false,
+            leadRecoveryHours: view.value?.leadRecoveryHours ?? 12,
             chatQuestionNudge: view.value?.chatQuestionNudge === true,
             leadPreDispatchBudget: Number.isSafeInteger(view.value?.leadPreDispatchBudget) ? view.value.leadPreDispatchBudget : 1,
             routerMode: ['model', 'rules', 'off'].includes(view.value?.routerMode) ? view.value.routerMode : 'model',
@@ -1783,6 +1809,7 @@ window.__ModuleLoader__.load({
         const saveEngine = async () => {
           setError('')
           setNotice('')
+          if (!/^\d+$/.test(engine.leadRecoveryHours) || Number(engine.leadRecoveryHours) > 72) return setError(t('recoveryRange'))
           const gateList = Array.isArray(engine.gates) ? engine.gates : []
           const gatesChanged = JSON.stringify(gateList) !== gatesBaselineRef.current
           // The field list is prepared before gate validation: validation only
@@ -1795,6 +1822,7 @@ window.__ModuleLoader__.load({
             { field: 'leadWorkflowMode', value: ['dispatch-first', 'off'].includes(engine.leadWorkflowMode) ? engine.leadWorkflowMode : 'dispatch-first' },
             { field: 'leadSelfWorkBudget', value: Number.isSafeInteger(Number(engine.leadSelfWorkBudget)) ? Math.max(0, Number(engine.leadSelfWorkBudget)) : 3 },
             { field: 'teamStatusCheck', value: engine.teamStatusCheck !== false },
+            { field: 'leadRecoveryHours', value: Number(engine.leadRecoveryHours) },
             { field: 'chatQuestionNudge', value: engine.chatQuestionNudge === true },
             { field: 'leadPreDispatchBudget', value: Number.isSafeInteger(Number(engine.leadPreDispatchBudget)) ? Math.max(0, Number(engine.leadPreDispatchBudget)) : 1 },
             { field: 'routerMode', value: ['model', 'rules', 'off'].includes(engine.routerMode) ? engine.routerMode : 'model' },
@@ -2157,6 +2185,13 @@ window.__ModuleLoader__.load({
               onChange: (event) => edit({ leadPreDispatchBudget: event.target.value }),
             }),
           ]),
+          h('label', { key: 'recovery', style: label }, [
+            h('span', { key: 'l' }, t('leadRecoveryHours')),
+            h('input', { key: 'i', type: 'number', min: 0, max: 72, step: 1, style: input,
+              value: engine.leadRecoveryHours, 'aria-label': t('leadRecoveryHours'),
+              onChange: event => edit({ leadRecoveryHours: event.target.value }) }),
+          ]),
+          h('span', { key: 'recovery-help', style: { ...small, gridColumn: '1 / -1' } }, t('recoveryHint')),
           ...['teamStatusCheck', 'chatQuestionNudge'].map(field => h('label', { key: field, className: 'atr-cfg-toggle' }, [
             h('input', {
               key: 'check', type: 'checkbox', checked: engine[field], 'aria-label': t(field),
@@ -4252,6 +4287,12 @@ window.__ModuleLoader__.load({
 
     /** Panel styling lives in one scoped block so hover, focus and reduced motion stay out of inline styles. */
     const LEAD_PANEL_CSS = `
+.atr-stop-line { display:flex; align-items:center; gap:8px; min-width:0; }
+.atr-stop-line { justify-content:space-between; flex-wrap:wrap; font-size:12px; color:var(--lp-muted); }
+.atr-lp .atr-stop-button { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; color:var(--lp-red); border:1px solid var(--lp-edge); border-radius:8px; background:transparent; font:inherit; font-size:12px; padding:6px 10px; cursor:pointer; }
+.atr-lp .atr-stop-button::before { content:""; width:8px; height:8px; border-radius:2px; background:currentColor; }
+.atr-lp .atr-stop-button:hover:not(:disabled) { background:var(--lp-hover); border-color:currentColor; }
+.atr-lp .atr-stop-button:disabled { opacity:.55; cursor:default; }
 .atr-lp {
   --lp-muted:var(--dsw-alias-label-secondary, #687380);
   --lp-edge:var(--dsw-alias-border-l1, rgba(128,138,150,.22));
@@ -4509,6 +4550,33 @@ window.__ModuleLoader__.load({
         const [snapshot, setSnapshot] = React.useState(null)
         const current = snapshot?.sessionId === sessionId ? snapshot : leadRosterCache.get(sessionId)
         const roster = current?.members
+        const [stopFeedback, setStopFeedback] = React.useState(null)
+        const [refreshStops, setRefreshStops] = React.useState(0)
+        const stopLock = React.useRef(null)
+        const stopInfo = stopFeedback?.sessionId === sessionId ? stopFeedback : null
+        const stopState = current?.stopState
+        const recovery = !stopState?.all && !current?.stale ? current?.recovery : null
+        const stopTeam = async member => {
+          if (!sessionId || stopLock.current === sessionId) return
+          const name = member?.name
+          if (member && !/^[a-zA-Z0-9_.-]{1,128}$/.test(name)) return
+          const id = member?.id && /^[a-zA-Z0-9_.-]{1,160}$/.test(member.id) ? ' ' + member.id : ''
+          const command = name ? '/team-stop member ' + name + id : '/team-stop all'
+          stopLock.current = sessionId
+          setStopFeedback({ sessionId, target: name || '*', busy: true })
+          try {
+            const response = await ctx.remote.commands.execute(sessionId, command, [])
+            const result = response?.value?.result
+            if (!response?.ok || result?.kind !== 'success') throw Error(result?.text || response?.error?.message || command)
+            setStopFeedback({ sessionId, text: t('stopRequested') + ' · ' + (name || t('stopScope')) })
+          } catch (error) {
+            setStopFeedback({ sessionId, failed: true, text: t('stopFailed') + ' · ' + error.message })
+          } finally {
+            if (stopLock.current === sessionId) stopLock.current = null
+            setRefreshStops(value => value + 1)
+          }
+        }
+        React.useEffect(() => { setStopFeedback(null) }, [sessionId])
         const projectBoard = current?.product || current?.boardError ? current : null
         const [teamView, setTeamView] = React.useState('list')
         const [openMember, setOpenMember] = React.useState('')
@@ -4574,7 +4642,7 @@ window.__ModuleLoader__.load({
             alive = false
             window.clearInterval?.(timer)
           }
-        }, [sessionId, waitingAgentsKey])
+        }, [sessionId, waitingAgentsKey, refreshStops])
         const agentStatusOf = (name) => {
           if (!Array.isArray(roster)) return 'unknown'
           const member = roster.find((row) => row?.name === name)
@@ -5050,6 +5118,22 @@ window.__ModuleLoader__.load({
 
         return h('div', { className: 'atr-lp' }, [
           h('style', { key: 'style' }, LEAD_PANEL_CSS),
+          h('section', { key: 'stop-controls', className: 'atr-lp__section' }, [
+            h('div', { key: 'line', className: 'atr-stop-line' }, [
+              h('span', { key: 'scope' }, t('stopScope')),
+              h('button', { key: 'stop-all', type: 'button', className: 'atr-stop-button', title: t('stopHint'),
+                disabled: !sessionId || !!stopInfo?.busy, onClick: () => stopTeam() },
+                stopInfo?.target === '*' ? t('stopping') : t('stopAll')),
+            ]),
+            stopState?.all ? h('p', { key: 'paused', role: 'status', className: 'atr-lp__hint' }, t('stopPaused')) : null,
+            recovery ? h('div', { key: 'recovery', role: 'status' }, [
+              h('strong', { key: 'title' }, fill(t('recoveryCount'), { code: recovery.code, count: recovery.attempts })),
+              h('p', { key: 'detail', className: 'atr-lp__hint' }, recovery.phase === 'waiting'
+                ? fill(t('recoveryWaiting'), { time: new Date(recovery.nextAt).toLocaleString() })
+                : t(({ pending: 'recoveryPending', sent: 'recoverySent', uncertain: 'recoveryUncertain' })[recovery.phase] ?? 'recoveryExpired')),
+            ]) : null,
+            stopInfo?.text && (stopInfo.failed || !stopState?.all) ? h('p', { key: 'feedback', role: stopInfo.failed ? 'alert' : 'status', className: 'atr-lp__hint' }, stopInfo.text) : null,
+          ]),
           statusCard,
           active.length ? h('section', { key: 'decisions', className: 'atr-lp__section' }, [
             h('div', { key: 'title', className: 'atr-lp__sectionhead' }, [

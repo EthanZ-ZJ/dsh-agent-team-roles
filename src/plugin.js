@@ -30,6 +30,9 @@ import { createUiDemoTools, PM_DESIGN_GUIDANCE, resolveWorkspaceRoot, UI_DEMO_ED
 import { asksWithTimeout, createPanelQuestionTool, panelAnswerMessage, PANEL_QUESTION_TOOL, panelQuestionProjection, parsePanelAnswer } from './panel-questions.js'
 import { registerSessionCopyRoutes } from './session-copy.js'
 import { rosterProjection } from './roster-projection.js'
+import { createTeamStop } from './team-stop.js'
+import { createLeadRecovery, recoveryHours } from './lead-recovery.js'
+import { archiveIdsOf, isArchivedAgent } from './archive-state.js'
 import {
   SELF_SERVICE_TOOLS,
   createLeadWorkflowCounter,
@@ -311,6 +314,8 @@ export const Config = z.object({
   chatQuestionNudge: z.boolean().default(false).volatile(),
   teamStatusCheck: z.boolean().default(true).volatile()
     .description('Routine team-status checks: inject one reality check per Lead turn, run the stale-teammate watchdog, and surface member issues in the Lead status panel; the check runs only when this is explicitly true.'),
+  leadRecoveryHours: z.number().step(1).min(0).max(72).default(12).volatile()
+    .description('Hours to wake a Team Lead after exhausted network, timeout or server failures. Starts new model turns, including after restart. Set 0 to disable.'),
   // Deprecated persisted fields. Accepted for compatibility; never read or written by this plugin.
   gateParseRequest: z.object({
     nonce: z.string().default('').description('Client-minted request id; dedupes host work.'),
@@ -351,6 +356,18 @@ const ROSTER_SERVE_MS = 1_500
 /** Install the plugin's runtime contributions. */
 export function apply(ctx, config) {
   const snapshots = new MemberSnapshots()
+  const stops = createTeamStop(ctx, { active: lead => !stopped && desiredInstallMode(lead) === 'lead' })
+  const recovery = createLeadRecovery(ctx, { config, mode: desiredInstallMode, quiet: stops.quiet,
+    archived: id => archiveIdsOf(ctx).includes(id) })
+  ctx.effect(() => ctx.on('session/event', (session, event) => {
+    if (event?.type === 'turn/end' || event?.type === 'user/message') {
+      try { recovery.observe(session, event) } catch (error) { ctx.logger?.warn?.('[lead-recovery] ' + error.message) }
+    }
+    if (event?.type === 'turn/end' && event.data?.reason?.kind === 'aborted' && event.data.reason.reason?.kind === 'user') {
+      const lead = ctx.agents.get?.(session.id)
+      if (lead && desiredInstallMode(lead) === 'lead') stops.quietLead(lead.id)
+    }
+  }, { global: true }), 'agent-team-roles:recovery-events')
   const ruleStore = new RuleStore({
     readRules: () => readConfig(config, 'rules') ?? [],
     editor: ctx.get('configEditor'),
@@ -764,6 +781,13 @@ export function apply(ctx, config) {
   const disposedAgents = new WeakSet()
   let ready = false
   let stopped = false
+  ctx.effect(() => {
+    const timer = setInterval(() => {
+      if (ready && !stopped) void recovery.tick()
+    }, 5_000)
+    timer.unref?.()
+    return () => { clearInterval(timer); recovery.dispose() }
+  }, 'agent-team-roles:lead-recovery')
   let reconciling = false
   let leadStatusReady = false
   let rosterReady = false
@@ -792,6 +816,7 @@ export function apply(ctx, config) {
    * - `defer`: no preset signal yet; install nothing and retry on the next step.
    */
   function desiredInstallMode(agent) {
+    if (isArchivedAgent(ctx, agent)) return 'none'
     let membership
     try {
       membership = teamApi(ctx).tryMembership(agent)
@@ -874,7 +899,7 @@ export function apply(ctx, config) {
     // Tool admission and section rendering both precede agent/pre-step.
     // Check the live preset there too, while a rebind is between updating its
     // scope and notifying the registry observers that remove the old overlay.
-    const presetMatches = () => isTeamLeadPreset(membership.root, ctx)
+    const presetMatches = () => isTeamLeadPreset(membership.root, ctx) && !isArchivedAgent(ctx, membership.root)
     const installerScope = {
       tools: {
         register: (definition) => scoped.tools.register(definition, { when: presetMatches }),
@@ -969,7 +994,7 @@ export function apply(ctx, config) {
         // teardown is asynchronous too: own the exact registration disposers
         // so the old commands disappear synchronously on a preset rebind.
         const commandFiber = scoped.inject?.(['commands'], (commandCtx) => {
-          for (const definition of [teamSpawnCommand, teamTemplateCommand, teamGatesCommand]) {
+          for (const definition of [teamSpawnCommand, teamTemplateCommand, teamGatesCommand, teamStopCommand]) {
             if (!active || !presetMatches()) return
             register(commandCtx.commands.register(definition))
           }
@@ -1134,6 +1159,7 @@ export function apply(ctx, config) {
   ctx.on('agent/disposed', onDisposed)
   ctx.effect(() => () => {
     stopped = true
+    stops.dispose()
     for (const [agent, handle] of [...installed]) {
       installed.delete(agent)
       try {
@@ -1234,6 +1260,17 @@ export function apply(ctx, config) {
   // those whose role surface depends on the changed Agent being their root.
   ctx.on('tools/change', reconcileLiveAgents)
   ctx.on('agent-preset/selected', reconcileLiveAgents)
+  // Archiving must strip the Team surface at once, even while the Session is
+  // still resident in memory; a later unarchive is re-evaluated on the next
+  // reconcile pass (unarchive has no post-event) and before any next step.
+  ctx.effect(() => ctx.on('workspace/session-archived', (request) => {
+    recovery.cancel(request?.sessionId)
+    reconcileLiveAgents()
+  }), 'agent-team-roles:archived-sessions')
+  ctx.effect(() => ctx.on('workspace/session-unarchiving', () => {
+    const timer = setTimeout(() => { reconcileLiveAgents() }, 100)
+    timer.unref?.()
+  }), 'agent-team-roles:unarchiving-sessions')
 
   // Deadlock breaker: a Lead that is idle while its status still waits on a
   // stopped teammate gets one host wake-up per distinct mismatch, not a sweep
@@ -1245,7 +1282,7 @@ export function apply(ctx, config) {
   /** Ask a Lead that asked in chat to re-ask through the question tool. */
   function nudgeChatQuestion(agent) {
     try {
-      if (readConfig(config, 'chatQuestionNudge') !== true) return
+      if (readConfig(config, 'chatQuestionNudge') !== true || stops.quiet(agent.id)) return
       if (agent?.status !== 'idle') return
       if (!isTeamLeadPreset(agent, ctx) || desiredInstallMode(agent) !== 'lead') return
       let active = []
@@ -1296,8 +1333,9 @@ export function apply(ctx, config) {
       try {
         if (agent?.status !== 'idle') continue
         if (!isTeamLeadPreset(agent, ctx) || desiredInstallMode(agent) !== 'lead') continue
+        if (stops.quiet(agent.id)) continue
         const issues = await leadRealityIssues(ctx, agent)
-        if (stopped || agent.status !== 'idle' || !statusCheckEnabled(config)) continue
+        if (stopped || stops.quiet(agent.id) || agent.status !== 'idle' || !statusCheckEnabled(config)) continue
         if (issues.length === 0) continue
         const key = `${agent.id}:${issues.map((issue) => `${issue.name}=${issue.status}`).sort().join(',')}`
         if (!wakeLedger.take(key)) continue
@@ -1358,11 +1396,19 @@ export function apply(ctx, config) {
       ctx.logger?.warn(`[agent-team-roles] cannot install on agent ${agent.id} at pre-step: ${error.message}`)
     }
     const leadMode = desiredInstallMode(agent) === 'lead'
-    if (!leadMode || !Array.isArray(messages)) return next()
+    if (!Array.isArray(messages)) return next()
+    const admitted = stops.beforeStep(agent, messages)
+    if (admitted === null) return { kind: 'reject' }
+    if (!leadMode) return next()
     const handshake = isHandshakeOnly(messages)
     const issues = handshake || !statusCheckEnabled(config) ? [] : await leadRealityIssues(ctx, agent)
-    const decision = await next()
+    let decision = await next()
     if (decision.kind !== 'enter') return decision
+    if (stops.held(agent.id)) return { kind: 'reject' }
+    if (admitted !== messages) {
+      const extras = decision.messages.filter(message => !messages.includes(message))
+      decision = { ...decision, messages: [...admitted, ...extras] }
+    }
     if (handshake) return { ...decision, messages: [] }
     if (issues.length === 0) {
       realityInjectedTurn.delete(agent.id)
@@ -1387,6 +1433,23 @@ export function apply(ctx, config) {
       ],
     }
   }), 'agent-team-roles:handshake-pre-step')
+
+  const teamStopCommand = {
+    name: 'team-stop',
+    description: 'Stop this Team or interrupt a single member and notify the Lead.',
+    input: { hint: 'all | member <name>' },
+    handler: async ({ agent, rawInput }) => {
+      try {
+        if (desiredInstallMode(agent) !== 'lead') throw Error('Requires an active Team Lead preset')
+        const input = rawInput.trim()
+        const target = /^member ([a-zA-Z0-9_.-]{1,128})(?: ([a-zA-Z0-9_.-]{1,160}))?$/.exec(input)
+        if (!target && input !== 'all') throw Error('usage: /team-stop all | /team-stop member <name>')
+        if (!target) recovery.cancel(agent.id)
+        const result = await stops.stop(agent, target?.[1], target?.[2])
+        return { kind: 'success', text: result.all ? 'Team stop requested. Send a new instruction to resume.' : 'Member stop requested. Lead will be notified.' }
+      } catch (error) { return { kind: 'error', text: error.message } }
+    },
+  }
 
   // The Web composer's pull control invokes this command through the existing
   // commands Remote, so a member is created without a model turn.
@@ -1903,6 +1966,7 @@ export function apply(ctx, config) {
         version: UI_DEMO_VERSION,
         pmTools: PM_DESIGN_TOOLS,
         teamStatusCheck: statusCheckEnabled(config),
+        leadRecoveryHours: recoveryHours(config),
       }), {
         status: 200,
         headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
@@ -1978,7 +2042,7 @@ export function apply(ctx, config) {
           status,
           headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
         })
-        if (agent === undefined) return json(404, { members: [] })
+        if (agent === undefined || isArchivedAgent(ctx, agent)) return json(404, { members: [] })
 
         // Reading the durable catalog is the expensive part; the panel polls this
         // route every few seconds, so answer from the cache and refresh behind
@@ -2009,10 +2073,10 @@ export function apply(ctx, config) {
               if (current !== undefined) current.pending = undefined
             })
           }
-          return json(200, { members: cached.members, ...boardView(agent) })
+          return json(200, { members: cached.members, stopState: stops.view(agent.id), recovery: recovery.view(agent.id), ...boardView(agent) })
         }
         const members = await collect()
-        return json(200, { members, ...boardView(agent) })
+        return json(200, { members, stopState: stops.view(agent.id), recovery: recovery.view(agent.id), ...boardView(agent) })
       },
     }), 'agent-team-roles:roster-route')
     // Late answers for compatibility questions: the native service only accepts

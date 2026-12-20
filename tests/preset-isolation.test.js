@@ -540,7 +540,7 @@ test('Team Lead commands are only discoverable in a Lead scope and reject stale 
   assert.deepEqual([...harness.commands], [], 'no global slash commands are registered')
   assert.deepEqual([...plain.ctx.commands], [], 'the plain Lead cannot discover slash commands')
   assert.deepEqual([...member.ctx.commands], [], 'teammates cannot discover Lead slash commands')
-  assert.deepEqual([...root.ctx.commands.keys()].sort(), ['team-gates', 'team-spawn', 'team-template'])
+  assert.deepEqual([...root.ctx.commands.keys()].sort(), ['team-gates', 'team-spawn', 'team-stop', 'team-template'])
   const teamSpawn = root.ctx.commands.get('team-spawn')
   const allowed = await teamSpawn.handler({ agent: root, rawInput: '', signal: new AbortController().signal })
   assert.equal(allowed.kind, 'error')
@@ -589,7 +589,7 @@ test('direct recompose refreshes both root and member overlays synchronously wit
   assert.equal(root.ctx.commands.size, 0, 'the new commands fiber has not started yet')
   await Promise.resolve()
   assert.ok(member.ctx.skills.has('dev-private'))
-  assert.deepEqual([...root.ctx.commands.keys()].sort(), ['team-gates', 'team-spawn', 'team-template'])
+  assert.deepEqual([...root.ctx.commands.keys()].sort(), ['team-gates', 'team-spawn', 'team-stop', 'team-template'])
   assert.deepEqual(harness.warnings, [])
 })
 
@@ -624,7 +624,7 @@ test('a quick preset switch cancels pending command and private-skill injections
 
   recompose('team-lead')
   await Promise.resolve()
-  assert.deepEqual([...root.ctx.commands.keys()].sort(), ['team-gates', 'team-spawn', 'team-template'])
+  assert.deepEqual([...root.ctx.commands.keys()].sort(), ['team-gates', 'team-spawn', 'team-stop', 'team-template'])
   assert.deepEqual([...member.ctx.skills.keys()].sort(), ['clean-code-guard', 'dev-private', 'frontend-design', 'web-interface-guidelines'])
   assert.equal(root.ctx.skills.size, 0, 'the Team Lead has no role-private skill registrations')
   harness.notify('agent/disposed', { agent: root })
@@ -770,4 +770,39 @@ test('the host-reported global tool names are parsed from a restrict rejection',
   // Any other failure shape yields undefined so callers leave visibility alone.
   assert.equal(parseKnownGlobalTools(new Error('boom')), undefined)
   assert.equal(parseKnownGlobalTools('not an error'), undefined)
+})
+
+test('committed network errors wake only a Team Lead, even with usage and routine checks off', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const h = createHarness()
+  const root = addLead(h, { id: 'recovery-lead', composedPreset: 'team-lead' })
+  const plain = addLead(h, { id: 'recovery-standard', composedPreset: 'standard' })
+  const dev = addTeammate(h, root, { id: 'recovery-dev', name: 'dev' })
+  const calls = []
+  h.ctx.agents.get = id => h.agents.find(agent => agent.id === id)
+  h.ctx.agents.turnBoundaryOf = () => ({ lastTurn: 698, openTurnStartSeq: null })
+  apply(h.ctx, { ...CONFIG, teamStatusCheck: false, costMode: 'off' })
+  await settle()
+  const failure = { type: 'turn/end', seq: 19692, time: Date.now() - 61000,
+    data: { turn: 698, reason: { kind: 'error', error: { code: 'TRANSPORT' } } } }
+  for (const agent of [plain, dev, root]) {
+    agent.session.id = agent.id
+    agent.session.isOwnSeq = () => true
+    agent.session.readEvents = async () => [failure]
+    agent.inbox = { nextStep: [{ source: { kind: 'subagent-settled' } }], nextTurn: [] }
+    agent.followup = notice => calls.push([agent.id, notice.source.kind])
+    h.notify('session/event', agent.session, failure)
+  }
+  t.mock.timers.tick(5000)
+  await Promise.resolve()
+  assert.deepEqual(calls, [[root.id, 'agent-team-lead-recovery']])
+  h.notify('session/event', root.session, { ...failure, seq: 19719, data: { ...failure.data, turn: 699 } })
+  h.notify('workspace/session-archived', { sessionId: root.id })
+  h.notify('session/event', root.session, { ...failure, seq: 19720 })
+  root.cancel = () => {}
+  const stop = root.ctx.commands.get('team-stop')
+  await stop.handler({ agent: root, rawInput: 'all' })
+  t.mock.timers.tick(5000)
+  await Promise.resolve()
+  assert.equal(calls.length, 1)
 })

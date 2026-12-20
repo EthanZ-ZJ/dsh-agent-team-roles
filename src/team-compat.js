@@ -34,6 +34,8 @@ const ROSTER_TTL_MS = 1000
 function createTeamApi(ctx) {
   /** root session id -> { rows, at, pending } */
   const rosters = new Map()
+  let guardDelivery
+  function setDeliveryGuard(check) { guardDelivery = check }
 
   const serviceOf = (name) => {
     const direct = ctx?.[name]
@@ -318,6 +320,7 @@ function createTeamApi(ctx) {
   }
 
   async function sendMessage(caller, options = {}) {
+    guardDelivery?.(caller, options.target)
     const old = oldTeams()
     if (typeof old?.sendMessage === 'function') return old.sendMessage(caller, options)
     const service = subagents()
@@ -327,9 +330,10 @@ function createTeamApi(ctx) {
     const { target, content, signal } = options
     const abort = signal ?? new AbortController().signal
     const targetId = await service.resolveName(caller, String(target), abort)
+    guardDelivery?.(caller, target)
     const blocks = Array.isArray(content) ? content : [{ type: 'text', text: String(content ?? '') }]
     return service.sendMessage(caller, targetId, blocks, { signal: abort })
   }
 
-  return { tryMembership, listMembers, refreshMembers, verifiedMembers, spawnTeammate, sendMessage }
+  return { tryMembership, listMembers, refreshMembers, verifiedMembers, spawnTeammate, sendMessage, setDeliveryGuard }
 }
